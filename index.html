@@ -36,8 +36,8 @@
 </head>
 <body class="min-h-screen text-stone-800 flex flex-col">
 
-<!-- ======================================================== -->
-  <!-- LOGIN GATE SCREEN (PHONE AS USER ID & PASSWORD) -->
+  <!-- ======================================================== -->
+  <!-- LOGIN GATE SCREEN -->
   <!-- ======================================================== -->
   <div id="loginGateScreen" class="min-h-screen flex items-center justify-center p-4 bhagwa-gradient">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border-t-8 border-amber-500">
@@ -96,7 +96,6 @@
           </div>
         </div>
         
-        <!-- Logged-In User Info & Logout -->
         <div class="flex items-center space-x-3">
           <div class="text-right">
             <p id="currentUserName" class="text-sm font-bold leading-tight">--</p>
@@ -130,7 +129,6 @@
         <button onclick="switchTab('uniform')" id="tab-uniform" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
           <i class="fa-solid fa-shirt"></i> गणवेश स्थिति
         </button>
-        <!-- Admin Only Tabs (Authorities 3 & 4) -->
         <button onclick="switchTab('authorities')" id="tab-authorities" class="hidden px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg text-red-800">
           <i class="fa-solid fa-user-shield"></i> अधिकार प्रबंधन
         </button>
@@ -144,9 +142,7 @@
     <main class="max-w-7xl mx-auto px-3 sm:px-4 py-5 flex-grow w-full">
       <div id="noticeBanner" class="hidden mb-4 p-3 rounded-lg text-sm border flex items-center justify-between shadow-sm"></div>
 
-      <!-- ======================================================== -->
       <!-- 1. ATTENDANCE TAB -->
-      <!-- ======================================================== -->
       <section id="section-attendance" class="space-y-4">
         <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-wrap gap-4 items-center justify-between">
           <div class="flex items-center gap-3">
@@ -211,7 +207,6 @@
               <i class="fa-solid fa-rotate text-saffron-600 mr-1"></i> एक ही दिन की उपस्थिति पुनः सबमिट करने पर पुरानी एंट्री स्वतः अपडेट (Overwrite) हो जाएगी।
             </p>
             <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
-              <!-- Self-Report Email Button for Authorities 1 & 2 -->
               <button id="selfReportMailBtn" onclick="sendMyOwnReportMail()" class="w-full sm:w-auto bg-amber-600 hover:bg-amber-700 text-white font-bold px-4 py-2.5 rounded-lg text-xs sm:text-sm shadow flex items-center justify-center gap-2 transition">
                 <i class="fa-solid fa-paper-plane"></i> अपना प्रतिवेदन ईमेल करें (Send My Report)
               </button>
@@ -223,9 +218,7 @@
         </div>
       </section>
 
-      <!-- ======================================================== -->
       <!-- 2. ANALYTICS TAB -->
-      <!-- ======================================================== -->
       <section id="section-analytics" class="hidden space-y-5">
         <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -336,9 +329,7 @@
         </div>
       </section>
 
-      <!-- ======================================================== -->
       <!-- 3. DIRECTORY TAB -->
-      <!-- ======================================================== -->
       <section id="section-directory" class="hidden space-y-4">
         <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow">
           <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
@@ -388,9 +379,7 @@
         </div>
       </section>
 
-      <!-- ======================================================== -->
       <!-- 4. SAMAY SARINI TAB -->
-      <!-- ======================================================== -->
       <section id="section-samay" class="hidden space-y-4">
         <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
           <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
@@ -420,9 +409,7 @@
         </div>
       </section>
 
-      <!-- ======================================================== -->
       <!-- 5. DAILY ROUTINE TAB -->
-      <!-- ======================================================== -->
       <section id="section-routine" class="hidden space-y-4">
         <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
           <div class="border-b pb-4 mb-4 flex items-center justify-between">
@@ -487,9 +474,7 @@
         </div>
       </section>
 
-      <!-- ======================================================== -->
       <!-- 6. UNIFORM TAB -->
-      <!-- ======================================================== -->
       <section id="section-uniform" class="hidden space-y-4">
         <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
           <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
@@ -526,9 +511,7 @@
         </div>
       </section>
 
-      <!-- ======================================================== -->
       <!-- 7. AUTHORITY MANAGEMENT TAB (ADMIN 3 & 4 ONLY) -->
-      <!-- ======================================================== -->
       <section id="section-authorities" class="hidden space-y-4">
         <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
           <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
@@ -569,9 +552,7 @@
         </div>
       </section>
 
-      <!-- ======================================================== -->
-      <!-- 8. SHAKHA MANAGEMENT TAB: ADD, RENAME, DELETE (ADMIN 3 & 4 ONLY) -->
-      <!-- ======================================================== -->
+      <!-- 8. SHAKHA MANAGEMENT TAB (ADMIN 3 & 4 ONLY) -->
       <section id="section-courses" class="hidden space-y-4">
         <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
           <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
@@ -584,7 +565,6 @@
             </span>
           </div>
 
-          <!-- Add Shakha Form -->
           <div class="my-4 p-4 bg-orange-50/70 rounded-xl border border-orange-200">
             <h3 class="font-bold text-sm text-saffron-900 mb-3 flex items-center gap-2">
               <i class="fa-solid fa-circle-plus"></i> नई शाखा जोड़ें
@@ -628,11 +608,7 @@
     </footer>
   </div>
 
-  <!-- ======================================================== -->
   <!-- MODALS -->
-  <!-- ======================================================== -->
-
-  <!-- 1. EDIT STUDENT MODAL -->
   <div id="studentEditModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border-t-4 border-saffron-600 my-auto">
       <div class="flex justify-between items-center mb-3">
@@ -731,7 +707,6 @@
     </div>
   </div>
 
-  <!-- 2. ADD STUDENT MODAL -->
   <div id="studentAddModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border-t-4 border-emerald-600 my-auto">
       <div class="flex justify-between items-center mb-3">
@@ -822,7 +797,6 @@
     </div>
   </div>
 
-  <!-- 3. RENAME SHAKHA MODAL (ADMIN 3 & 4 ONLY) -->
   <div id="renameShakhaModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-t-4 border-saffron-600">
       <div class="flex justify-between items-center mb-3">
@@ -864,7 +838,6 @@
     </div>
   </div>
 
-  <!-- 4. SAMAY SARINI EDIT MODAL -->
   <div id="samayEditModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-t-4 border-saffron-600">
       <div class="flex justify-between items-center mb-3">
@@ -906,12 +879,11 @@
     </div>
   </div>
 
-  <!-- App Logic -->
   <script>
     // =========================================================================
-    // CONFIGURATION: Google Apps Script Web App URL
+    // CONFIGURATION: Your Deployed Google Apps Script Web App URL
     // =========================================================================
-    const API_URL = "https://script.google.com/macros/s/AKfycbwl7SDh-ZIQlbwnon6fG8ZyYWb0hr5JiHCsGBXX453AihKzhbA1wuM7KPsCqQjo2eTXfA/exec"; 
+    const API_URL = "https://script.google.com/macros/s/AKfycbwl7SDh-ZIQlbwnon6fG8ZyYWb0hr5JiHCsGBXX453AihKzhbA1wuM7KPsCqQjo2eTXfA/exec";
 
     let currentUser = null;
     let appData = {
@@ -943,7 +915,6 @@
         });
       }
 
-      // Restore session if already logged in
       const savedSession = sessionStorage.getItem("rss_jodhpur_user");
       if (savedSession) {
         try {
@@ -997,15 +968,9 @@
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>सत्यापन हो रहा है...</span>';
 
       try {
-        const res = await fetch(API_URL, {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({
-            action: "loginUser",
-            userId: userId,
-            password: password
-          })
-        });
+        // Use GET request for authentication to avoid browser POST redirect drops
+        const url = `${API_URL}?action=loginUser&userId=${encodeURIComponent(userId)}&password=${encodeURIComponent(password)}&_t=${Date.now()}`;
+        const res = await fetch(url);
         const resp = await res.json();
 
         if (resp.success && resp.user) {
@@ -1043,12 +1008,10 @@
       const badgeLabel = admin ? "प्रशासक (Admin)" : "शाखा उप-प्रशासक (Sub-Admin)";
       document.getElementById('currentUserRole').textContent = `${badgeLabel} • ${currentUser.shakha || "नगर"}`;
 
-      // Admin-only tabs (Authorities 3 & 4)
       document.getElementById('tab-authorities').classList.toggle('hidden', !admin);
       document.getElementById('tab-courses').classList.toggle('hidden', !admin);
       document.getElementById('adminCombinedMailFooter').classList.toggle('hidden', !admin);
 
-      // Directory description
       document.getElementById('directoryScopeDesc').textContent = admin
         ? "प्रशासक दृश्य: आप जोधपुर नगर की सभी शाखाओं के स्वयंसेवकों को देख, जोड़, संपादित या हटा सकते हैं।"
         : `उप-प्रशासक दृश्य: आप केवल "${currentUser.shakha}" शाखा के स्वयंसेवकों को देख व संपादित कर सकते हैं।`;
@@ -1125,7 +1088,6 @@
         }
       });
 
-      // Directory & Authority Shakha filters
       ['dirShakhaFilter', 'authShakhaFilter'].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
@@ -1144,7 +1106,6 @@
         }
       });
 
-      // Role dropdowns
       ['editRole', 'addRole'].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
@@ -1157,7 +1118,6 @@
         });
       });
 
-      // Gatnayak dropdowns
       ['editGatnayak', 'addGatnayak'].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
@@ -1292,20 +1252,12 @@
       }
     }
 
-    // Self-Report Email (Authorities 1 & 2 send to their own email only)
     async function sendMyOwnReportMail() {
       if (!confirm(`क्या आप "${currentUser.shakha}" शाखा की आज की उपस्थिति रिपोर्ट केवल अपनी ईमेल आईडी (${currentUser.email}) पर भेजना चाहते हैं?`)) return;
       showNotice("आपका प्रतिवेदन आपके ईमेल पर भेजा जा रहा है...", "info");
 
       try {
-        const res = await fetch(API_URL, {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({
-            action: "sendMyReport",
-            authorId: currentUser.id
-          })
-        });
+        const res = await fetch(`${API_URL}?action=sendMyReport&authorId=${encodeURIComponent(currentUser.id)}&_t=${Date.now()}`);
         const resp = await res.json();
         if (resp.success) {
           showNotice(resp.message, "success");
@@ -1317,7 +1269,6 @@
       }
     }
 
-    // Combined Report Manual Trigger (Admin 3 & 4 only)
     async function triggerCombinedNagarMail() {
       if (!isNagarAdmin()) return;
       if (!confirm("क्या आप समस्त नगर की संयुक्त उपस्थिति रिपोर्ट दायित्व 3 और 4 को भेजना चाहते हैं?")) return;
@@ -1608,7 +1559,6 @@
       document.getElementById('editHeadshot').value = student.Headshot || "";
       document.getElementById('editAddress').value = student.Address || "";
 
-      // Only Authorities 3 & 4 can change Role or Shakha
       document.getElementById('editRole').disabled = !admin;
       document.getElementById('editShakha').disabled = !admin;
 
