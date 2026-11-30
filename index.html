@@ -36,479 +36,602 @@
 </head>
 <body class="min-h-screen text-stone-800 flex flex-col">
 
-  <!-- Header -->
-  <header class="bhagwa-gradient text-white shadow-lg sticky top-0 z-50">
-    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-      <div class="flex items-center space-x-3">
-        <span class="text-3xl text-amber-200">🚩</span>
+  <!-- ======================================================== -->
+  <!-- LOGIN GATE SCREEN (PHONE AS USER ID & PASSWORD) -->
+  <!-- ======================================================== -->
+  <div id="loginGateScreen" class="min-h-screen flex items-center justify-center p-4 bhagwa-gradient">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border-t-8 border-amber-500">
+      <div class="text-center mb-6">
+        <div class="w-16 h-16 bg-orange-100 text-saffron-700 rounded-full flex items-center justify-center text-3xl mx-auto mb-3 shadow-inner">
+          🚩
+        </div>
+        <h1 class="text-2xl font-bold text-stone-800">राष्ट्रीय स्वयंसेवक संघ</h1>
+        <p class="text-sm font-semibold text-saffron-700">जोधपुर नगर - शाखा उपस्थिति प्रणाली</p>
+        <p class="text-xs text-stone-500 mt-1">केवल अधिकृत दायित्वधारी कार्यकर्ताओं हेतु (दायित्व 1, 2, 3, 4)</p>
+      </div>
+
+      <div id="loginErrorBanner" class="hidden mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+      </div>
+
+      <form onsubmit="event.preventDefault(); handleLoginSubmit();" class="space-y-4 text-sm">
         <div>
-          <h1 class="font-bold text-xl md:text-2xl tracking-wide">राष्ट्रीय स्वयंसेवक संघ</h1>
-          <p class="text-xs text-orange-100">जोधपुर नगर - शाखा प्रबंधन</p>
+          <label class="block font-bold text-stone-700 mb-1">यूज़र आईडी (पंजीकृत मोबाइल नंबर) *</label>
+          <div class="relative">
+            <i class="fa-solid fa-phone absolute left-3 top-3 text-stone-400"></i>
+            <input type="tel" id="loginUserId" required placeholder="अपना 10 अंकों का मोबाइल नंबर लिखें" class="w-full pl-9 pr-3 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-saffron-500 focus:border-saffron-500">
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-stone-700 mb-1">पासवर्ड (पंजीकृत मोबाइल नंबर) *</label>
+          <div class="relative">
+            <i class="fa-solid fa-lock absolute left-3 top-3 text-stone-400"></i>
+            <input type="password" id="loginPassword" required placeholder="पासवर्ड (मोबाइल नंबर) लिखें" class="w-full pl-9 pr-10 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-saffron-500 focus:border-saffron-500">
+            <button type="button" onclick="togglePasswordVisibility()" class="absolute right-3 top-2.5 text-stone-400 hover:text-stone-700">
+              <i id="passEyeIcon" class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" id="loginSubmitBtn" class="w-full bg-saffron-600 hover:bg-saffron-700 text-white font-bold py-3 rounded-lg shadow-md transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-right-to-bracket"></i> <span>प्रवेश करें (Login)</span>
+        </button>
+      </form>
+
+      <div class="mt-5 pt-4 border-t border-stone-100 text-[11px] text-stone-500 space-y-1">
+        <p>• <strong>प्रशासक (Admin - दायित्व 3, 4):</strong> समस्त नगर की शाखाओं का संचालन, दायित्व परिवर्तन एवं शाखा प्रबंधन।</p>
+        <p>• <strong>उप-प्रशासक (Sub-Admin - दायित्व 1, 2):</strong> केवल अपनी शाखा की उपस्थिति, समय सारिणी एवं स्व-प्रतिवेदन ईमेल।</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- AUTHENTICATED APPLICATION SHELL -->
+  <!-- ======================================================== -->
+  <div id="authenticatedApp" class="hidden min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bhagwa-gradient text-white shadow-lg sticky top-0 z-50">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center space-x-3">
+          <span class="text-3xl text-amber-200">🚩</span>
+          <div>
+            <h1 class="font-bold text-xl md:text-2xl tracking-wide">राष्ट्रीय स्वयंसेवक संघ</h1>
+            <p class="text-xs text-orange-100">जोधपुर नगर - शाखा प्रबंधन</p>
+          </div>
+        </div>
+        
+        <!-- Logged-In User Info & Logout -->
+        <div class="flex items-center space-x-3">
+          <div class="text-right">
+            <p id="currentUserName" class="text-sm font-bold leading-tight">--</p>
+            <p id="currentUserRole" class="text-[11px] text-amber-200 font-semibold">--</p>
+          </div>
+          <button onclick="logoutUser()" class="bg-stone-900/40 hover:bg-stone-900/70 text-white border border-orange-300/40 px-3 py-1.5 rounded-lg text-xs font-semibold shadow flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-power-off"></i> <span class="hidden sm:inline">लॉगआउट</span>
+          </button>
         </div>
       </div>
-      
-      <!-- User profile & role switcher -->
-      <div class="flex items-center space-x-2">
-        <div class="text-right hidden sm:block">
-          <p id="currentUserName" class="text-sm font-bold">कार्यकर्ता</p>
-          <p id="currentUserRole" class="text-xs text-orange-200">दायित्व</p>
-        </div>
-        <button onclick="openLoginModal()" class="bg-amber-100 hover:bg-white text-saffron-900 px-3 py-1.5 rounded-lg text-xs font-semibold shadow flex items-center gap-1.5 transition">
-          <i class="fa-solid fa-user-shield"></i> <span>दायित्व बदलें</span>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="bg-white border-b border-orange-200 sticky top-[65px] z-40 shadow-sm overflow-x-auto">
+      <div class="max-w-7xl mx-auto px-2 flex space-x-1 sm:space-x-2 whitespace-nowrap text-sm font-semibold text-stone-600">
+        <button onclick="switchTab('attendance')" id="tab-attendance" class="px-3 sm:px-4 py-3 tab-active flex items-center gap-2 rounded-t-lg">
+          <i class="fa-solid fa-clipboard-user"></i> दैनिक उपस्थिति
+        </button>
+        <button onclick="switchTab('analytics')" id="tab-analytics" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
+          <i class="fa-solid fa-chart-line text-saffron-600"></i> उपस्थिति सांख्यिकी
+        </button>
+        <button onclick="switchTab('directory')" id="tab-directory" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
+          <i class="fa-solid fa-users"></i> स्वयंसेवक सूची
+        </button>
+        <button onclick="switchTab('samay')" id="tab-samay" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
+          <i class="fa-solid fa-calendar-days"></i> समय सारिणी
+        </button>
+        <button onclick="switchTab('routine')" id="tab-routine" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
+          <i class="fa-solid fa-list-check"></i> दैनिक गतिविधि
+        </button>
+        <button onclick="switchTab('uniform')" id="tab-uniform" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
+          <i class="fa-solid fa-shirt"></i> गणवेश स्थिति
+        </button>
+        <!-- Admin Only Tabs (Authorities 3 & 4) -->
+        <button onclick="switchTab('authorities')" id="tab-authorities" class="hidden px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg text-red-800">
+          <i class="fa-solid fa-user-shield"></i> अधिकार प्रबंधन
+        </button>
+        <button onclick="switchTab('courses')" id="tab-courses" class="hidden px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg text-red-800">
+          <i class="fa-solid fa-place-of-worship"></i> शाखा प्रबंधन
         </button>
       </div>
-    </div>
-  </header>
+    </nav>
 
-  <!-- Navigation Tabs -->
-  <nav class="bg-white border-b border-orange-200 sticky top-[65px] z-40 shadow-sm overflow-x-auto">
-    <div class="max-w-7xl mx-auto px-2 flex space-x-1 sm:space-x-2 whitespace-nowrap text-sm font-semibold text-stone-600">
-      <button onclick="switchTab('attendance')" id="tab-attendance" class="px-3 sm:px-4 py-3 tab-active flex items-center gap-2 rounded-t-lg">
-        <i class="fa-solid fa-clipboard-user"></i> दैनिक उपस्थिति
-      </button>
-      <button onclick="switchTab('analytics')" id="tab-analytics" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
-        <i class="fa-solid fa-chart-line text-saffron-600"></i> उपस्थिति सांख्यिकी (Analytics)
-      </button>
-      <button onclick="switchTab('directory')" id="tab-directory" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
-        <i class="fa-solid fa-users"></i> स्वयंसेवक सूची
-      </button>
-      <button onclick="switchTab('samay')" id="tab-samay" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
-        <i class="fa-solid fa-calendar-days"></i> समय सारिणी
-      </button>
-      <button onclick="switchTab('routine')" id="tab-routine" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
-        <i class="fa-solid fa-list-check"></i> दैनिक गतिविधि
-      </button>
-      <button onclick="switchTab('uniform')" id="tab-uniform" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
-        <i class="fa-solid fa-shirt"></i> गणवेश स्थिति
-      </button>
-      <button onclick="switchTab('courses')" id="tab-courses" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
-        <i class="fa-solid fa-place-of-worship"></i> शाखा सूची (नगर)
-      </button>
-    </div>
-  </nav>
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-3 sm:px-4 py-5 flex-grow w-full">
+      <div id="noticeBanner" class="hidden mb-4 p-3 rounded-lg text-sm border flex items-center justify-between shadow-sm"></div>
 
-  <!-- Main Container -->
-  <main class="max-w-7xl mx-auto px-3 sm:px-4 py-5 flex-grow w-full">
-    <div id="noticeBanner" class="hidden mb-4 p-3 rounded-lg text-sm border flex items-center justify-between shadow-sm"></div>
-
-    <!-- 1. ATTENDANCE TAB (OVERWRITE LOGIC) -->
-    <section id="section-attendance" class="space-y-4">
-      <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-wrap gap-4 items-center justify-between">
-        <div class="flex items-center gap-3">
-          <label class="font-bold text-stone-700 text-sm">शाखा:</label>
-          <select id="attendanceShakhaSelect" onchange="renderAttendanceList()" class="border border-orange-300 rounded-lg px-3 py-1.5 bg-orange-50 font-semibold text-saffron-900 text-sm focus:ring-2 focus:ring-saffron-500">
-          </select>
-        </div>
-
-        <div class="relative flex-1 min-w-[180px] max-w-xs">
-          <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-stone-400 text-xs"></i>
-          <input type="text" id="studentSearchInput" oninput="renderAttendanceList()" placeholder="नाम या फोन से खोजें..." class="w-full pl-8 pr-3 py-1.5 border border-stone-200 rounded-lg text-xs bg-stone-50 focus:bg-white focus:ring-2 focus:ring-saffron-500">
-        </div>
-
-        <div class="flex items-center gap-2 text-xs font-semibold text-stone-500">
-          <span>दिनांक: <strong id="todayDisplayDate" class="text-stone-800">--</strong></span>
-          <span class="text-orange-300">|</span>
-          <span>समय: <strong id="clockDisplay" class="text-stone-800">--:--:--</strong></span>
-        </div>
-
-        <div class="flex items-center gap-2 w-full sm:w-auto">
-          <button onclick="loadDataFromBackend(true)" title="Google Sheet से ताज़ा डेटा लाएं" class="bg-stone-100 hover:bg-stone-200 text-stone-700 px-3 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1">
-            <i class="fa-solid fa-rotate"></i> रिफ्रेश
-          </button>
-          <button onclick="toggleAllAttendance(true)" class="text-xs bg-emerald-50 text-emerald-700 border border-emerald-300 px-3 py-1.5 rounded-lg hover:bg-emerald-100 font-bold transition">
-            <i class="fa-solid fa-check-double"></i> सभी उपस्थित
-          </button>
-          <button onclick="toggleAllAttendance(false)" class="text-xs bg-rose-50 text-rose-700 border border-rose-300 px-3 py-1.5 rounded-lg hover:bg-rose-100 font-bold transition">
-            <i class="fa-solid fa-xmark"></i> रीसेट
-          </button>
-        </div>
-      </div>
-
-      <div class="bg-white rounded-xl border border-orange-100 card-shadow overflow-hidden">
-        <div class="p-4 bg-orange-50/60 border-b border-orange-100 flex flex-wrap justify-between items-center gap-2">
-          <div class="flex items-center gap-2">
-            <i class="fa-solid fa-users text-saffron-600 text-lg"></i>
-            <h2 class="font-bold text-stone-800 text-base">स्वयंसेवक उपस्थिति सूची (<span id="shakhaNameTitle">--</span>)</h2>
+      <!-- ======================================================== -->
+      <!-- 1. ATTENDANCE TAB -->
+      <!-- ======================================================== -->
+      <section id="section-attendance" class="space-y-4">
+        <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-wrap gap-4 items-center justify-between">
+          <div class="flex items-center gap-3">
+            <label class="font-bold text-stone-700 text-sm">शाखा:</label>
+            <select id="attendanceShakhaSelect" onchange="renderAttendanceList()" class="border border-orange-300 rounded-lg px-3 py-1.5 bg-orange-50 font-semibold text-saffron-900 text-sm focus:ring-2 focus:ring-saffron-500">
+            </select>
           </div>
-          <span id="attendanceCounter" class="text-xs bg-saffron-100 text-saffron-800 font-bold px-3 py-1 rounded-full border border-saffron-300 shadow-sm">
-            उपस्थिति: 0 / 0
-          </span>
-        </div>
 
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="bg-stone-50 text-stone-600 text-xs border-b uppercase">
-              <tr>
-                <th class="p-3 text-center w-12">क्र.</th>
-                <th class="p-3">स्वयंसेवक का नाम</th>
-                <th class="p-3 hidden md:table-cell">दायित्व</th>
-                <th class="p-3 hidden sm:table-cell">दूरभाष (Phone)</th>
-                <th class="p-3 text-center w-28">उपस्थिति दर्ज</th>
-              </tr>
-            </thead>
-            <tbody id="attendanceTbody" class="divide-y divide-stone-100">
-            </tbody>
-          </table>
-        </div>
-
-        <div class="p-4 bg-stone-50 border-t flex flex-col sm:flex-row justify-between items-center gap-3">
-          <p class="text-xs text-stone-500 italic">
-            <i class="fa-solid fa-rotate text-saffron-600 mr-1"></i> ओवरराइट सुरक्षित: एक ही दिन की उपस्थिति पुनः सबमिट करने पर पुरानी एंट्री अपडेट हो जाएगी।
-          </p>
-          <button onclick="submitAttendance()" class="w-full sm:w-auto bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-7 py-2.5 rounded-lg text-sm shadow-md flex items-center justify-center gap-2 transition active:scale-95">
-            <i class="fa-solid fa-cloud-arrow-up"></i> उपस्थिति अद्यतित करें (Save / Overwrite)
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- 2. ANALYTICS TAB (PRESENT STUDENTS COUNT BASED) -->
-    <section id="section-analytics" class="hidden space-y-5">
-      <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-lg font-bold text-stone-800 flex items-center gap-2">
-            <i class="fa-solid fa-chart-pie text-saffron-600"></i> उपस्थिति सांख्यिकी एवं प्रतिवेदन (Analytics)
-          </h2>
-          <p class="text-xs text-stone-500" id="analyticsSubtitle">
-            वास्तविक उपस्थित स्वयंसेवकों की संख्या पर आधारित रिपोर्ट
-          </p>
-        </div>
-
-        <div class="flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200 text-xs font-bold">
-          <button onclick="changeAnalyticsTimeframe('today')" id="btn-time-today" class="px-4 py-2 rounded-lg bg-saffron-600 text-white shadow-sm transition">
-            आज (Today)
-          </button>
-          <button onclick="changeAnalyticsTimeframe('week')" id="btn-time-week" class="px-4 py-2 rounded-lg text-stone-600 hover:text-stone-900 transition">
-            इस सप्ताह (7 Days)
-          </button>
-          <button onclick="changeAnalyticsTimeframe('month')" id="btn-time-month" class="px-4 py-2 rounded-lg text-stone-600 hover:text-stone-900 transition">
-            इस माह (30 Days)
-          </button>
-        </div>
-      </div>
-
-      <!-- KPI Cards -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex items-center gap-3">
-          <div class="w-12 h-12 rounded-xl bg-orange-100 text-saffron-700 flex items-center justify-center text-xl">
-            <i class="fa-solid fa-building-columns"></i>
+          <div class="relative flex-1 min-w-[180px] max-w-xs">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-stone-400 text-xs"></i>
+            <input type="text" id="studentSearchInput" oninput="renderAttendanceList()" placeholder="नाम या फोन से खोजें..." class="w-full pl-8 pr-3 py-1.5 border border-stone-200 rounded-lg text-xs bg-stone-50 focus:bg-white focus:ring-2 focus:ring-saffron-500">
           </div>
-          <div>
-            <p class="text-xs text-stone-500 font-semibold">निगरानी में शाखाएं</p>
-            <p id="kpiTotalShakhas" class="text-xl font-bold text-stone-800">--</p>
+
+          <div class="flex items-center gap-2 text-xs font-semibold text-stone-500">
+            <span>दिनांक: <strong id="todayDisplayDate" class="text-stone-800">--</strong></span>
+            <span class="text-orange-300">|</span>
+            <span>समय: <strong id="clockDisplay" class="text-stone-800">--:--:--</strong></span>
+          </div>
+
+          <div class="flex items-center gap-2 w-full sm:w-auto">
+            <button onclick="loadDataFromBackend(true)" title="ताज़ा डेटा लाएं" class="bg-stone-100 hover:bg-stone-200 text-stone-700 px-3 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1">
+              <i class="fa-solid fa-rotate"></i> रिफ्रेश
+            </button>
+            <button onclick="toggleAllAttendance(true)" class="text-xs bg-emerald-50 text-emerald-700 border border-emerald-300 px-3 py-1.5 rounded-lg hover:bg-emerald-100 font-bold transition">
+              <i class="fa-solid fa-check-double"></i> सभी उपस्थित
+            </button>
+            <button onclick="toggleAllAttendance(false)" class="text-xs bg-rose-50 text-rose-700 border border-rose-300 px-3 py-1.5 rounded-lg hover:bg-rose-100 font-bold transition">
+              <i class="fa-solid fa-xmark"></i> रीसेट
+            </button>
           </div>
         </div>
 
-        <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex items-center gap-3">
-          <div class="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-xl">
-            <i class="fa-solid fa-user-check"></i>
+        <div class="bg-white rounded-xl border border-orange-100 card-shadow overflow-hidden">
+          <div class="p-4 bg-orange-50/60 border-b border-orange-100 flex flex-wrap justify-between items-center gap-2">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-users text-saffron-600 text-lg"></i>
+              <h2 class="font-bold text-stone-800 text-base">स्वयंसेवक उपस्थिति सूची (<span id="shakhaNameTitle">--</span>)</h2>
+            </div>
+            <span id="attendanceCounter" class="text-xs bg-saffron-100 text-saffron-800 font-bold px-3 py-1 rounded-full border border-saffron-300 shadow-sm">
+              उपस्थिति: 0 / 0
+            </span>
           </div>
-          <div>
-            <p class="text-xs text-stone-500 font-semibold" id="kpiLabelTotalPresent">आज कुल उपस्थित</p>
-            <p id="kpiTotalAttendance" class="text-xl font-bold text-emerald-700">0</p>
-          </div>
-        </div>
 
-        <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex items-center gap-3">
-          <div class="w-12 h-12 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center text-xl">
-            <i class="fa-solid fa-calculator"></i>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-stone-50 text-stone-600 text-xs border-b uppercase">
+                <tr>
+                  <th class="p-3 text-center w-12">क्र.</th>
+                  <th class="p-3">स्वयंसेवक का नाम</th>
+                  <th class="p-3 hidden md:table-cell">दायित्व</th>
+                  <th class="p-3 hidden sm:table-cell">दूरभाष (Phone)</th>
+                  <th class="p-3 text-center w-28">उपस्थिति दर्ज</th>
+                </tr>
+              </thead>
+              <tbody id="attendanceTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
           </div>
-          <div>
-            <p class="text-xs text-stone-500 font-semibold">दैनिक औसत उपस्थिति</p>
-            <p id="kpiAvgAttendance" class="text-xl font-bold text-amber-800">0</p>
-          </div>
-        </div>
 
-        <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex items-center gap-3">
-          <div class="w-12 h-12 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center text-xl">
-            <i class="fa-solid fa-percent"></i>
-          </div>
-          <div>
-            <p class="text-xs text-stone-500 font-semibold">औसत उपस्थिति दर</p>
-            <p id="kpiTopShakha" class="text-xl font-bold text-purple-800">0%</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Charts Area -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow">
-          <h3 id="chart1Title" class="text-sm font-bold text-stone-700 mb-3 flex items-center gap-2">
-            <i class="fa-solid fa-chart-column text-saffron-600"></i> उपस्थित स्वयंसेवकों की संख्या
-          </h3>
-          <div class="h-64 relative">
-            <canvas id="analyticsChart1"></canvas>
+          <div class="p-4 bg-stone-50 border-t flex flex-col sm:flex-row justify-between items-center gap-3">
+            <p class="text-xs text-stone-500 italic">
+              <i class="fa-solid fa-rotate text-saffron-600 mr-1"></i> एक ही दिन की उपस्थिति पुनः सबमिट करने पर पुरानी एंट्री स्वतः अपडेट (Overwrite) हो जाएगी।
+            </p>
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+              <!-- Self-Report Email Button for Authorities 1 & 2 -->
+              <button id="selfReportMailBtn" onclick="sendMyOwnReportMail()" class="w-full sm:w-auto bg-amber-600 hover:bg-amber-700 text-white font-bold px-4 py-2.5 rounded-lg text-xs sm:text-sm shadow flex items-center justify-center gap-2 transition">
+                <i class="fa-solid fa-paper-plane"></i> अपना प्रतिवेदन ईमेल करें (Send My Report)
+              </button>
+              <button onclick="submitAttendance()" class="w-full sm:w-auto bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-6 py-2.5 rounded-lg text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 transition active:scale-95">
+                <i class="fa-solid fa-cloud-arrow-up"></i> उपस्थिति सुरक्षित करें
+              </button>
+            </div>
           </div>
         </div>
+      </section>
 
-        <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow">
-          <h3 id="chart2Title" class="text-sm font-bold text-stone-700 mb-3 flex items-center gap-2">
-            <i class="fa-solid fa-arrow-trend-up text-saffron-600"></i> दैनिक उपस्थिति गतिशीलता (Trend)
-          </h3>
-          <div class="h-64 relative">
-            <canvas id="analyticsChart2"></canvas>
-          </div>
-        </div>
-      </div>
-
-      <!-- Analytics Breakdown Table -->
-      <div class="bg-white rounded-xl border border-orange-100 card-shadow overflow-hidden">
-        <div class="p-4 bg-orange-50/60 border-b border-orange-100 flex justify-between items-center">
-          <h3 class="font-bold text-stone-800 text-sm flex items-center gap-2">
-            <i class="fa-solid fa-table-list text-saffron-600"></i> शाखावार उपस्थिति विवरण (वास्तविक उपस्थिति आधार)
-          </h3>
-          <span class="text-xs text-stone-500 font-semibold" id="tablePeriodLabel">वर्तमान अवधि</span>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="bg-stone-50 text-stone-600 text-xs border-b">
-              <tr>
-                <th class="p-3">शाखा</th>
-                <th class="p-3 text-center">कुल नामांकित</th>
-                <th class="p-3 text-center" id="colActiveDays">कार्य दिवस</th>
-                <th class="p-3 text-center" id="colTotalCount">कुल उपस्थिति दर्ज</th>
-                <th class="p-3 text-center bg-orange-50 font-bold text-saffron-900" id="colAvgCount">दैनिक औसत उपस्थिति</th>
-                <th class="p-3 text-center">उपस्थिति दर (%)</th>
-              </tr>
-            </thead>
-            <tbody id="analyticsTableTbody" class="divide-y divide-stone-100">
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. DIRECTORY TAB (LIST, SEPARATE ADD & EDIT MODALS, DELETE) -->
-    <section id="section-directory" class="space-y-4">
-      <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow">
-        <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
+      <!-- ======================================================== -->
+      <!-- 2. ANALYTICS TAB -->
+      <!-- ======================================================== -->
+      <section id="section-analytics" class="hidden space-y-5">
+        <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 class="text-lg font-bold text-stone-800 flex items-center gap-2">
-              <i class="fa-solid fa-address-book text-saffron-600"></i> स्वयंसेवक निर्देशिका
+              <i class="fa-solid fa-chart-pie text-saffron-600"></i> उपस्थिति सांख्यिकी एवं विश्लेषण
             </h2>
-            <p class="text-xs text-stone-500">
-              * दायित्व 1, 2, 3, 4 विवरण संपादित अथवा हटा सकते हैं। अन्य दायित्व केवल देख सकते हैं।
-            </p>
+            <p class="text-xs text-stone-500" id="analyticsSubtitle">--</p>
           </div>
-          
-          <div class="flex items-center gap-2">
+
+          <div class="flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200 text-xs font-bold">
+            <button onclick="changeAnalyticsTimeframe('today')" id="btn-time-today" class="px-4 py-2 rounded-lg bg-saffron-600 text-white shadow-sm transition">
+              आज (Today)
+            </button>
+            <button onclick="changeAnalyticsTimeframe('week')" id="btn-time-week" class="px-4 py-2 rounded-lg text-stone-600 hover:text-stone-900 transition">
+              इस सप्ताह (7 Days)
+            </button>
+            <button onclick="changeAnalyticsTimeframe('month')" id="btn-time-month" class="px-4 py-2 rounded-lg text-stone-600 hover:text-stone-900 transition">
+              इस माह (30 Days)
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex items-center gap-3">
+            <div class="w-12 h-12 rounded-xl bg-orange-100 text-saffron-700 flex items-center justify-center text-xl">
+              <i class="fa-solid fa-building-columns"></i>
+            </div>
+            <div>
+              <p class="text-xs text-stone-500 font-semibold">निगरानी में शाखाएं</p>
+              <p id="kpiTotalShakhas" class="text-xl font-bold text-stone-800">--</p>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex items-center gap-3">
+            <div class="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-xl">
+              <i class="fa-solid fa-user-check"></i>
+            </div>
+            <div>
+              <p class="text-xs text-stone-500 font-semibold" id="kpiLabelTotalPresent">आज कुल उपस्थित</p>
+              <p id="kpiTotalAttendance" class="text-xl font-bold text-emerald-700">0</p>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex items-center gap-3">
+            <div class="w-12 h-12 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center text-xl">
+              <i class="fa-solid fa-calculator"></i>
+            </div>
+            <div>
+              <p class="text-xs text-stone-500 font-semibold">दैनिक औसत उपस्थिति</p>
+              <p id="kpiAvgAttendance" class="text-xl font-bold text-amber-800">0</p>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex items-center gap-3">
+            <div class="w-12 h-12 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center text-xl">
+              <i class="fa-solid fa-percent"></i>
+            </div>
+            <div>
+              <p class="text-xs text-stone-500 font-semibold">उपस्थिति प्रतिशत</p>
+              <p id="kpiTopShakha" class="text-xl font-bold text-purple-800">0%</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow">
+            <h3 id="chart1Title" class="text-sm font-bold text-stone-700 mb-3 flex items-center gap-2">
+              <i class="fa-solid fa-chart-column text-saffron-600"></i> उपस्थित स्वयंसेवकों की संख्या
+            </h3>
+            <div class="h-64 relative">
+              <canvas id="analyticsChart1"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow">
+            <h3 id="chart2Title" class="text-sm font-bold text-stone-700 mb-3 flex items-center gap-2">
+              <i class="fa-solid fa-arrow-trend-up text-saffron-600"></i> दैनिक उपस्थिति गतिशीलता (Trend)
+            </h3>
+            <div class="h-64 relative">
+              <canvas id="analyticsChart2"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-orange-100 card-shadow overflow-hidden">
+          <div class="p-4 bg-orange-50/60 border-b border-orange-100 flex justify-between items-center">
+            <h3 class="font-bold text-stone-800 text-sm flex items-center gap-2">
+              <i class="fa-solid fa-table-list text-saffron-600"></i> शाखावार उपस्थिति विवरण
+            </h3>
+            <span class="text-xs text-stone-500 font-semibold" id="tablePeriodLabel">वर्तमान अवधि</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-stone-50 text-stone-600 text-xs border-b">
+                <tr>
+                  <th class="p-3">शाखा</th>
+                  <th class="p-3 text-center">कुल नामांकित</th>
+                  <th class="p-3 text-center" id="colActiveDays">कार्य दिवस</th>
+                  <th class="p-3 text-center" id="colTotalCount">कुल उपस्थिति दर्ज</th>
+                  <th class="p-3 text-center bg-orange-50 font-bold text-saffron-900" id="colAvgCount">दैनिक औसत उपस्थिति</th>
+                  <th class="p-3 text-center">उपस्थिति दर (%)</th>
+                </tr>
+              </thead>
+              <tbody id="analyticsTableTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- 3. DIRECTORY TAB -->
+      <!-- ======================================================== -->
+      <section id="section-directory" class="hidden space-y-4">
+        <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow">
+          <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-800 flex items-center gap-2">
+                <i class="fa-solid fa-address-book text-saffron-600"></i> स्वयंसेवक निर्देशिका
+              </h2>
+              <p class="text-xs text-stone-500" id="directoryScopeDesc">--</p>
+            </div>
+            
             <button onclick="openEnrollNewModal()" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold text-xs px-3.5 py-2 rounded-lg shadow transition flex items-center gap-1.5">
               <i class="fa-solid fa-user-plus"></i> नया स्वयंसेवक जोड़ें
             </button>
           </div>
-        </div>
 
-        <div class="mt-4 flex flex-wrap gap-3 items-center justify-between">
-          <div class="flex items-center gap-2">
-            <span class="text-xs font-bold text-stone-600">शाखा फ़िल्टर:</span>
-            <select id="dirShakhaFilter" onchange="renderDirectoryTable()" class="border border-orange-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-orange-50/50">
+          <div class="mt-4 flex flex-wrap gap-3 items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-stone-600">शाखा:</span>
+              <select id="dirShakhaFilter" onchange="renderDirectoryTable()" class="border border-orange-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-orange-50/50">
+              </select>
+            </div>
+
+            <div class="relative w-full sm:w-64">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-stone-400 text-xs"></i>
+              <input type="text" id="dirSearchInput" oninput="renderDirectoryTable()" placeholder="नाम, फोन, दायित्व खोजें..." class="w-full pl-8 pr-3 py-1.5 border rounded-lg text-xs bg-stone-50 focus:bg-white focus:ring-2 focus:ring-saffron-500">
+            </div>
+          </div>
+
+          <div class="overflow-x-auto mt-4">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b">
+                <tr>
+                  <th class="p-2.5 text-center">ID</th>
+                  <th class="p-2.5">नाम</th>
+                  <th class="p-2.5">संक्षिप्त नाम</th>
+                  <th class="p-2.5">शाखा</th>
+                  <th class="p-2.5">दायित्व</th>
+                  <th class="p-2.5">दूरभाष</th>
+                  <th class="p-2.5 hidden md:table-cell">ईमेल</th>
+                  <th class="p-2.5 text-center">क्रिया</th>
+                </tr>
+              </thead>
+              <tbody id="directoryTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- 4. SAMAY SARINI TAB -->
+      <!-- ======================================================== -->
+      <section id="section-samay" class="hidden space-y-4">
+        <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
+          <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-800">समय सारिणी (साप्ताहिक योजना)</h2>
+              <p class="text-xs text-stone-500">शाखा कार्यवाह (1) एवं मुख्यशिक्षक (2) अपनी शाखा की समय सारिणी संपादित कर सकते हैं।</p>
+            </div>
+            <select id="samayShakhaFilter" onchange="renderSamaySarini()" class="border border-orange-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-orange-50">
             </select>
           </div>
 
-          <div class="relative w-full sm:w-64">
-            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-stone-400 text-xs"></i>
-            <input type="text" id="dirSearchInput" oninput="renderDirectoryTable()" placeholder="नाम, फोन, दायित्व खोजें..." class="w-full pl-8 pr-3 py-1.5 border rounded-lg text-xs bg-stone-50 focus:bg-white focus:ring-2 focus:ring-saffron-500">
+          <div class="overflow-x-auto mt-4">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b">
+                <tr>
+                  <th class="p-3 w-28">वार (Day)</th>
+                  <th class="p-3">शाखा</th>
+                  <th class="p-3">कार्यक्रम (Karyakram)</th>
+                  <th class="p-3">प्रभारी कार्यकर्ता</th>
+                  <th class="p-3 text-center w-24">क्रिया</th>
+                </tr>
+              </thead>
+              <tbody id="samayTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
           </div>
         </div>
+      </section>
 
-        <div class="overflow-x-auto mt-4">
-          <table class="w-full text-left text-xs sm:text-sm">
-            <thead class="bg-stone-50 text-stone-600 font-bold border-b">
-              <tr>
-                <th class="p-2.5 text-center">ID</th>
-                <th class="p-2.5">नाम</th>
-                <th class="p-2.5">संक्षिप्त नाम</th>
-                <th class="p-2.5">शाखा</th>
-                <th class="p-2.5">दायित्व</th>
-                <th class="p-2.5">दूरभाष</th>
-                <th class="p-2.5 hidden md:table-cell">ईमेल</th>
-                <th class="p-2.5 text-center">क्रिया</th>
-              </tr>
-            </thead>
-            <tbody id="directoryTbody" class="divide-y divide-stone-100">
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- 4. SAMAY SARINI TAB (EDITABLE BY AUTHORITY 1, 2) -->
-    <section id="section-samay" class="hidden space-y-4">
-      <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
-        <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
-          <div>
-            <h2 class="text-lg font-bold text-stone-800">समय सारिणी (साप्ताहिक योजना)</h2>
-            <p class="text-xs text-stone-500">
-              * शाखा कार्यवाह (1) एवं मुख्यशिक्षक (2) अपनी शाखा की समय सारिणी संपादित कर सकते हैं।
-            </p>
-          </div>
-          <select id="samayShakhaFilter" onchange="renderSamaySarini()" class="border border-orange-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-orange-50">
-          </select>
-        </div>
-
-        <div class="overflow-x-auto mt-4">
-          <table class="w-full text-left text-sm">
-            <thead class="bg-stone-50 text-stone-600 font-bold border-b">
-              <tr>
-                <th class="p-3 w-28">वार (Day)</th>
-                <th class="p-3">शाखा</th>
-                <th class="p-3">कार्यक्रम (Karyakram)</th>
-                <th class="p-3">प्रभारी कार्यकर्ता</th>
-                <th class="p-3 text-center w-24">क्रिया</th>
-              </tr>
-            </thead>
-            <tbody id="samayTbody" class="divide-y divide-stone-100">
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- 5. DAILY ROUTINE TAB -->
-    <section id="section-routine" class="hidden space-y-4">
-      <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
-        <div class="border-b pb-4 mb-4 flex items-center justify-between">
-          <div>
-            <h2 class="text-lg font-bold text-stone-800">शाखा दैनिक कार्यक्रम / कार्य विवरण</h2>
-            <p class="text-xs text-stone-500">दैनिक उपस्थिति के उपरांत संपन्न हुई गतिविधियों पर निशान लगाएं</p>
-          </div>
-          <span class="text-xs bg-orange-100 text-saffron-800 font-bold px-3 py-1 rounded-full">Daily Routine</span>
-        </div>
-
-        <form id="routineForm" onsubmit="event.preventDefault(); submitDailyRoutine();" class="space-y-6">
-          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
-              <input type="checkbox" id="vyayam" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
-              <span class="font-semibold text-stone-800 text-sm">व्यायाम योग</span>
-            </label>
-            <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
-              <input type="checkbox" id="surya" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
-              <span class="font-semibold text-stone-800 text-sm">सूर्यनमस्कार</span>
-            </label>
-            <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
-              <input type="checkbox" id="dand" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
-              <span class="font-semibold text-stone-800 text-sm">दंड प्रहार</span>
-            </label>
-            <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
-              <input type="checkbox" id="samata" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
-              <span class="font-semibold text-stone-800 text-sm">सामूहिक समता</span>
-            </label>
-            <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
-              <input type="checkbox" id="khel" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
-              <span class="font-semibold text-stone-800 text-sm">खेळ</span>
-            </label>
-            <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
-              <input type="checkbox" id="amrit" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
-              <span class="font-semibold text-stone-800 text-sm">अमृतवचन</span>
-            </label>
-            <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
-              <input type="checkbox" id="subhashit" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
-              <span class="font-semibold text-stone-800 text-sm">सुभाषित</span>
-            </label>
-            <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
-              <input type="checkbox" id="geet" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
-              <span class="font-semibold text-stone-800 text-sm">गीत</span>
-            </label>
-            <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
-              <input type="checkbox" id="charcha" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
-              <span class="font-semibold text-stone-800 text-sm">चर्चा</span>
-            </label>
+      <!-- ======================================================== -->
+      <!-- 5. DAILY ROUTINE TAB -->
+      <!-- ======================================================== -->
+      <section id="section-routine" class="hidden space-y-4">
+        <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
+          <div class="border-b pb-4 mb-4 flex items-center justify-between">
+            <div>
+              <h2 class="text-lg font-bold text-stone-800">शाखा दैनिक कार्यक्रम / कार्य विवरण</h2>
+              <p class="text-xs text-stone-500">दैनिक उपस्थिति के उपरांत संपन्न हुई गतिविधियों पर निशान लगाएं</p>
+            </div>
+            <span class="text-xs bg-orange-100 text-saffron-800 font-bold px-3 py-1 rounded-full">Daily Routine</span>
           </div>
 
-          <div>
-            <label class="block text-sm font-bold text-stone-700 mb-1">अन्य विशेष विवरण / बैठक / प्रवास टिप्पणी:</label>
-            <textarea id="anyaNotes" rows="3" placeholder="उदा. शाखा बैठक, आज के बौद्धिक / वक्ता का नाम, प्रवास पर आए अधिकारी या विशेष सूचना..." class="w-full border border-stone-300 rounded-lg p-3 text-sm focus:ring-2 focus:ring-saffron-500"></textarea>
-          </div>
+          <form id="routineForm" onsubmit="event.preventDefault(); submitDailyRoutine();" class="space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="vyayam" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">व्यायाम योग</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="surya" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">सूर्यनमस्कार</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="dand" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">दंड प्रहार</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="samata" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">सामूहिक समता</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="khel" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">खेळ</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="amrit" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">अमृतवचन</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="subhashit" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">सुभाषित</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="geet" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">गीत</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="charcha" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">चर्चा</span>
+              </label>
+            </div>
 
-          <div class="flex justify-end">
-            <button type="submit" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-6 py-2.5 rounded-lg text-sm shadow flex items-center gap-2 transition">
-              <i class="fa-solid fa-floppy-disk"></i> दैनिक विवरण सुरक्षित करें
-            </button>
-          </div>
-        </form>
-      </div>
-    </section>
+            <div>
+              <label class="block text-sm font-bold text-stone-700 mb-1">अन्य विशेष विवरण / बैठक / प्रवास टिप्पणी:</label>
+              <textarea id="anyaNotes" rows="3" placeholder="उदा. शाखा बैठक, आज के बौद्धिक / वक्ता का नाम, प्रवास पर आए अधिकारी या विशेष सूचना..." class="w-full border border-stone-300 rounded-lg p-3 text-sm focus:ring-2 focus:ring-saffron-500"></textarea>
+            </div>
 
-    <!-- 6. UNIFORM TAB -->
-    <section id="section-uniform" class="hidden space-y-4">
-      <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
-        <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
-          <div>
-            <h2 class="text-lg font-bold text-stone-800">संघ गणवेश स्थिति (Uniform Tracker)</h2>
-            <p class="text-xs text-stone-500">टोपी, बेल्ट, जूते, मोज़े, शर्ट, पैंट एवं दंड की उपलब्धता</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <select id="uniformShakhaFilter" onchange="renderUniformTable()" class="border border-orange-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-orange-50">
-            </select>
-          </div>
-        </div>
-
-        <div class="overflow-x-auto mt-4">
-          <table class="w-full text-left text-xs sm:text-sm">
-            <thead class="bg-stone-50 text-stone-600 font-bold border-b">
-              <tr>
-                <th class="p-2.5">नाम</th>
-                <th class="p-2.5 text-center">टोपी</th>
-                <th class="p-2.5 text-center">बेल्ट</th>
-                <th class="p-2.5 text-center">जूते</th>
-                <th class="p-2.5 text-center">मोज़े</th>
-                <th class="p-2.5 text-center">शर्ट</th>
-                <th class="p-2.5 text-center">पैंट</th>
-                <th class="p-2.5 text-center">दंड</th>
-                <th class="p-2.5 text-center">स्थिति</th>
-                <th class="p-2.5 text-center">क्रिया</th>
-              </tr>
-            </thead>
-            <tbody id="uniformTbody" class="divide-y divide-stone-100">
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- 7. COURSE / SHAKHA MANAGEMENT TAB -->
-    <section id="section-courses" class="hidden space-y-4">
-      <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
-        <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
-          <div>
-            <h2 class="text-lg font-bold text-stone-800">जोधपुर नगर - शाखा प्रबंधन (Course)</h2>
-            <p class="text-xs text-stone-500">शाखा जोड़ना अथवा हटाना केवल नगर कार्यवाह (3) और नगर सह कार्यवाह (4) के अधिकार में है</p>
-          </div>
-          <span class="text-xs bg-red-100 text-red-800 font-bold px-3 py-1 rounded-full flex items-center gap-1">
-            <i class="fa-solid fa-shield"></i> केवल दायित्व 3 एवं 4
-          </span>
-        </div>
-
-        <div id="addShakhaContainer" class="my-4 p-4 bg-orange-50/70 rounded-xl border border-orange-200">
-          <h3 class="font-bold text-sm text-saffron-900 mb-3 flex items-center gap-2">
-            <i class="fa-solid fa-circle-plus"></i> नई शाखा जोड़ें
-          </h3>
-          <form onsubmit="event.preventDefault(); submitAddShakha();" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <input type="text" id="newShakhaName" required placeholder="शाखा का नाम (उदा. केशव शाखा)" class="border rounded-lg p-2 text-sm bg-white">
-            <input type="text" id="newShakhaDesc" placeholder="विवरण / स्थान" class="border rounded-lg p-2 text-sm bg-white">
-            <button type="submit" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-4 py-2 rounded-lg text-sm transition">
-              शाखा जोड़ें
-            </button>
+            <div class="flex justify-end">
+              <button type="submit" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-6 py-2.5 rounded-lg text-sm shadow flex items-center gap-2 transition">
+                <i class="fa-solid fa-floppy-disk"></i> दैनिक विवरण सुरक्षित करें
+              </button>
+            </div>
           </form>
         </div>
+      </section>
 
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="bg-stone-50 text-stone-600 font-bold border-b">
-              <tr>
-                <th class="p-3">शाखा नाम</th>
-                <th class="p-3">विवरण</th>
-                <th class="p-3">चित्र संदर्भ</th>
-                <th class="p-3 text-center">क्रिया</th>
-              </tr>
-            </thead>
-            <tbody id="courseTbody" class="divide-y divide-stone-100">
-            </tbody>
-          </table>
+      <!-- ======================================================== -->
+      <!-- 6. UNIFORM TAB -->
+      <!-- ======================================================== -->
+      <section id="section-uniform" class="hidden space-y-4">
+        <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
+          <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-800">संघ गणवेश स्थिति (Uniform Tracker)</h2>
+              <p class="text-xs text-stone-500">टोपी, बेल्ट, जूते, मोज़े, शर्ट, पैंट एवं दंड की उपलब्धता</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="uniformShakhaFilter" onchange="renderUniformTable()" class="border border-orange-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-orange-50">
+              </select>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto mt-4">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b">
+                <tr>
+                  <th class="p-2.5">नाम</th>
+                  <th class="p-2.5 text-center">टोपी</th>
+                  <th class="p-2.5 text-center">बेल्ट</th>
+                  <th class="p-2.5 text-center">जूते</th>
+                  <th class="p-2.5 text-center">मोज़े</th>
+                  <th class="p-2.5 text-center">शर्ट</th>
+                  <th class="p-2.5 text-center">पैंट</th>
+                  <th class="p-2.5 text-center">दंड</th>
+                  <th class="p-2.5 text-center">स्थिति</th>
+                  <th class="p-2.5 text-center">क्रिया</th>
+                </tr>
+              </thead>
+              <tbody id="uniformTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- 7. AUTHORITY MANAGEMENT TAB (ADMIN 3 & 4 ONLY) -->
+      <!-- ======================================================== -->
+      <section id="section-authorities" class="hidden space-y-4">
+        <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
+          <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-800 flex items-center gap-2">
+                <i class="fa-solid fa-user-shield text-red-700"></i> जोधपुर नगर - दायित्व (Authority) प्रबंधन
+              </h2>
+              <p class="text-xs text-stone-500">केवल नगर कार्यवाह (3) और नगर सह कार्यवाह (4) किसी भी कार्यकर्ता का दायित्व परिवर्तित कर सकते हैं।</p>
+            </div>
+            <span class="text-xs bg-red-100 text-red-800 font-bold px-3 py-1 rounded-full">
+              प्रशासक अधिकार (Admin Only)
+            </span>
+          </div>
+
+          <div class="mt-4 flex flex-wrap gap-3 items-center justify-between">
+            <select id="authShakhaFilter" onchange="renderAuthorityTable()" class="border border-orange-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-orange-50/50">
+              <option value="ALL">समस्त जोधपुर नगर</option>
+            </select>
+            <input type="text" id="authSearchInput" oninput="renderAuthorityTable()" placeholder="नाम या मोबाइल नंबर खोजें..." class="border rounded-lg px-3 py-1.5 text-xs w-full sm:w-64">
+          </div>
+
+          <div class="overflow-x-auto mt-4">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b">
+                <tr>
+                  <th class="p-2.5 text-center">ID</th>
+                  <th class="p-2.5">स्वयंसेवक का नाम</th>
+                  <th class="p-2.5">शाखा</th>
+                  <th class="p-2.5">मोबाइल (Login ID)</th>
+                  <th class="p-2.5">वर्तमान दायित्व</th>
+                  <th class="p-2.5 text-center">नया दायित्व चुनें व सहेजें</th>
+                </tr>
+              </thead>
+              <tbody id="authorityTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- 8. SHAKHA MANAGEMENT TAB: ADD, RENAME, DELETE (ADMIN 3 & 4 ONLY) -->
+      <!-- ======================================================== -->
+      <section id="section-courses" class="hidden space-y-4">
+        <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
+          <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-800">जोधपुर नगर - शाखा प्रबंधन (Add / Rename / Delete)</h2>
+              <p class="text-xs text-stone-500">शाखा जोड़ना, नाम बदलना अथवा हटाना केवल नगर कार्यवाह (3) और नगर सह कार्यवाह (4) के अधिकार में है</p>
+            </div>
+            <span class="text-xs bg-red-100 text-red-800 font-bold px-3 py-1 rounded-full flex items-center gap-1">
+              <i class="fa-solid fa-shield"></i> केवल दायित्व 3 एवं 4
+            </span>
+          </div>
+
+          <!-- Add Shakha Form -->
+          <div class="my-4 p-4 bg-orange-50/70 rounded-xl border border-orange-200">
+            <h3 class="font-bold text-sm text-saffron-900 mb-3 flex items-center gap-2">
+              <i class="fa-solid fa-circle-plus"></i> नई शाखा जोड़ें
+            </h3>
+            <form onsubmit="event.preventDefault(); submitAddShakha();" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input type="text" id="newShakhaName" required placeholder="शाखा का नाम (उदा. केशव शाखा)" class="border rounded-lg p-2 text-sm bg-white">
+              <input type="text" id="newShakhaDesc" placeholder="विवरण / स्थान" class="border rounded-lg p-2 text-sm bg-white">
+              <button type="submit" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-4 py-2 rounded-lg text-sm transition">
+                शाखा जोड़ें
+              </button>
+            </form>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b">
+                <tr>
+                  <th class="p-3">शाखा नाम</th>
+                  <th class="p-3">विवरण</th>
+                  <th class="p-3 text-center">क्रिया (नाम बदलें / हटाएं)</th>
+                </tr>
+              </thead>
+              <tbody id="courseTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-stone-900 text-stone-400 text-xs py-4 border-t border-stone-800 mt-auto">
+      <div class="max-w-7xl mx-auto px-4 flex flex-wrap items-center justify-between gap-3">
+        <p>© राष्ट्रीय स्वयंसेवक संघ, जोधपुर नगर | संयुक्त नगर प्रतिवेदन: प्रतिदिन प्रातः 9:00 बजे के पश्चात (दायित्व 3 व 4 हेतु)</p>
+        <div id="adminCombinedMailFooter" class="hidden flex items-center gap-3">
+          <button onclick="triggerCombinedNagarMail()" class="bg-stone-800 hover:bg-stone-700 text-amber-300 border border-stone-700 px-3 py-1.5 rounded text-xs transition flex items-center gap-1.5 font-bold">
+            <i class="fa-solid fa-envelope-circle-check"></i> संयुक्त नगर प्रतिवेदन अभी भेजें (3 व 4 हेतु)
+          </button>
         </div>
       </div>
-    </section>
-  </main>
+    </footer>
+  </div>
 
   <!-- ======================================================== -->
   <!-- MODALS -->
@@ -518,14 +641,10 @@
   <div id="studentEditModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border-t-4 border-saffron-600 my-auto">
       <div class="flex justify-between items-center mb-3">
-        <h3 id="editModalHeading" class="font-bold text-lg text-stone-800 flex items-center gap-2">
+        <h3 class="font-bold text-lg text-stone-800 flex items-center gap-2">
           <i class="fa-solid fa-user-pen text-saffron-600"></i> स्वयंसेवक विवरण संपादन (Update)
         </h3>
-        <button onclick="closeEditModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
-      </div>
-
-      <div id="editAccessNotice" class="hidden mb-3 p-2 bg-amber-50 text-amber-800 rounded-lg text-xs border border-amber-200">
-        <i class="fa-solid fa-lock mr-1"></i> केवल देखने की अनुमति है (View Only)।
+        <button onclick="closeEditModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">×</button>
       </div>
 
       <form id="editStudentForm" onsubmit="event.preventDefault(); submitStudentEdit();" class="space-y-3 text-xs sm:text-sm">
@@ -575,8 +694,8 @@
             <input type="date" id="editDob" class="w-full border rounded-lg p-2">
           </div>
           <div>
-            <label class="block font-bold text-stone-700 mb-1">दायित्व (Responcibility) *</label>
-            <select id="editRole" required class="w-full border rounded-lg p-2">
+            <label class="block font-bold text-stone-700 mb-1">दायित्व (केवल 3 व 4 द्वारा परिवर्तनीय)</label>
+            <select id="editRole" class="w-full border rounded-lg p-2">
             </select>
           </div>
         </div>
@@ -600,15 +719,15 @@
         </div>
 
         <div class="flex justify-between items-center pt-3 border-t">
-          <button type="button" id="editDeleteBtn" onclick="deleteCurrentStudent()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-4 py-2 rounded-lg text-xs border border-rose-300 transition flex items-center gap-1.5">
-            <i class="fa-solid fa-trash"></i> स्वयंसेवक हटाएं (Delete)
+          <button type="button" onclick="deleteCurrentStudent()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-4 py-2 rounded-lg text-xs border border-rose-300 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-trash"></i> स्वयंसेवक हटाएं
           </button>
           
           <div class="flex gap-2">
             <button type="button" onclick="closeEditModal()" class="px-4 py-2 border rounded-lg text-stone-600 font-bold hover:bg-stone-50">
               रद्द करें
             </button>
-            <button type="submit" id="editSaveBtn" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-5 py-2 rounded-lg shadow transition">
+            <button type="submit" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-5 py-2 rounded-lg shadow transition">
               विवरण अद्यतित करें (Update Details)
             </button>
           </div>
@@ -617,38 +736,36 @@
     </div>
   </div>
 
-  <!-- 2. ADD STUDENT MODAL (CLEAN SEPARATE FORM) -->
+  <!-- 2. ADD STUDENT MODAL -->
   <div id="studentAddModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border-t-4 border-emerald-600 my-auto">
       <div class="flex justify-between items-center mb-3">
         <h3 class="font-bold text-lg text-stone-800 flex items-center gap-2">
-          <i class="fa-solid fa-user-plus text-emerald-600"></i> नया स्वयंसेवक जोड़ें (New Enrollment)
+          <i class="fa-solid fa-user-plus text-emerald-600"></i> नया स्वयंसेवक जोड़ें
         </h3>
-        <button onclick="closeAddModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+        <button onclick="closeAddModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">×</button>
       </div>
-
-      <p class="text-xs text-stone-500 mb-3">कृपया सभी विवरण भरें। समान नाम या मोबाइल नंबर वाला स्वयंसेवक दोबारा नहीं जोड़ा जा सकेगा।</p>
 
       <form id="addStudentForm" onsubmit="event.preventDefault(); submitStudentAdd();" class="space-y-3 text-xs sm:text-sm">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block font-bold text-stone-700 mb-1">प्रथम नाम *</label>
-            <input type="text" id="addFirstName" required class="w-full border rounded-lg p-2" placeholder="उदा. सुशांत">
+            <input type="text" id="addFirstName" required class="w-full border rounded-lg p-2">
           </div>
           <div>
             <label class="block font-bold text-stone-700 mb-1">उपनाम *</label>
-            <input type="text" id="addLastName" required class="w-full border rounded-lg p-2" placeholder="उदा. वांढेकर">
+            <input type="text" id="addLastName" required class="w-full border rounded-lg p-2">
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block font-bold text-stone-700 mb-1">संक्षिप्त / पुकार का नाम</label>
-            <input type="text" id="addSecondaryName" class="w-full border rounded-lg p-2" placeholder="उदा. सुशांतभाई">
+            <input type="text" id="addSecondaryName" class="w-full border rounded-lg p-2">
           </div>
           <div>
             <label class="block font-bold text-stone-700 mb-1">ईमेल *</label>
-            <input type="email" id="addEmail" required class="w-full border rounded-lg p-2" placeholder="email@gmail.com">
+            <input type="email" id="addEmail" required class="w-full border rounded-lg p-2">
           </div>
         </div>
 
@@ -660,11 +777,11 @@
           </div>
           <div>
             <label class="block font-bold text-stone-700 mb-1">आयु *</label>
-            <input type="number" id="addAge" required min="5" max="110" class="w-full border rounded-lg p-2" placeholder="25">
+            <input type="number" id="addAge" required min="5" max="110" class="w-full border rounded-lg p-2">
           </div>
           <div>
             <label class="block font-bold text-stone-700 mb-1">दूरभाष (Phone) *</label>
-            <input type="tel" id="addPhone" required class="w-full border rounded-lg p-2" placeholder="98XXXXXXXX">
+            <input type="tel" id="addPhone" required class="w-full border rounded-lg p-2">
           </div>
         </div>
 
@@ -674,7 +791,7 @@
             <input type="date" id="addDob" class="w-full border rounded-lg p-2">
           </div>
           <div>
-            <label class="block font-bold text-stone-700 mb-1">दायित्व (Responcibility) *</label>
+            <label class="block font-bold text-stone-700 mb-1">दायित्व *</label>
             <select id="addRole" required class="w-full border rounded-lg p-2">
             </select>
           </div>
@@ -695,7 +812,7 @@
 
         <div>
           <label class="block font-bold text-stone-700 mb-1">निवास स्थान / पता (Address)</label>
-          <textarea id="addAddress" rows="2" class="w-full border rounded-lg p-2" placeholder="पता..."></textarea>
+          <textarea id="addAddress" rows="2" class="w-full border rounded-lg p-2"></textarea>
         </div>
 
         <div class="flex justify-end gap-2 pt-3 border-t">
@@ -710,14 +827,56 @@
     </div>
   </div>
 
-  <!-- 3. SAMAY SARINI EDIT MODAL -->
+  <!-- 3. RENAME SHAKHA MODAL (ADMIN 3 & 4 ONLY) -->
+  <div id="renameShakhaModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-t-4 border-saffron-600">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-bold text-base text-stone-800 flex items-center gap-2">
+          <i class="fa-solid fa-pen-to-square text-saffron-600"></i> शाखा का नाम बदलें (Rename Shakha)
+        </h3>
+        <button onclick="closeRenameShakhaModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">×</button>
+      </div>
+
+      <p class="text-xs text-stone-500 mb-3">नाम बदलने पर सभी स्वयंसेवक, उपस्थिति लॉग, गणवेश एवं समय सारिणी स्वतः नई शाखा में अद्यतित हो जाएंगे।</p>
+
+      <form onsubmit="event.preventDefault(); submitRenameShakha();" class="space-y-3 text-sm">
+        <input type="hidden" id="renameOldShakha">
+
+        <div>
+          <label class="block text-xs font-bold text-stone-600 mb-1">वर्तमान शाखा नाम:</label>
+          <p id="renameOldShakhaDisplay" class="font-bold text-stone-800 bg-stone-100 p-2 rounded-lg">--</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1">नया शाखा नाम *</label>
+          <input type="text" id="renameNewShakha" required class="w-full border rounded-lg p-2 text-sm">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1">विवरण / स्थान</label>
+          <input type="text" id="renameNewDesc" class="w-full border rounded-lg p-2 text-sm">
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="closeRenameShakhaModal()" class="px-3 py-1.5 border rounded-lg text-stone-600 text-xs font-bold hover:bg-stone-50">
+            रद्द करें
+          </button>
+          <button type="submit" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-4 py-1.5 rounded-lg text-xs shadow transition">
+            नाम परिवर्तित करें
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 4. SAMAY SARINI EDIT MODAL -->
   <div id="samayEditModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-t-4 border-saffron-600">
       <div class="flex justify-between items-center mb-3">
         <h3 class="font-bold text-base text-stone-800 flex items-center gap-2">
           <i class="fa-solid fa-pen-to-square text-saffron-600"></i> समय सारिणी कार्यक्रम संपादन
         </h3>
-        <button onclick="closeSamayEditModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+        <button onclick="closeSamayEditModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">×</button>
       </div>
 
       <form onsubmit="event.preventDefault(); submitSamayEdit();" class="space-y-3 text-sm">
@@ -731,7 +890,7 @@
 
         <div>
           <label class="block text-xs font-bold text-stone-700 mb-1">कार्यक्रम (Karyakram) *</label>
-          <input type="text" id="samayEditKaryakram" required class="w-full border rounded-lg p-2 text-sm" placeholder="उदा. बोध कथा, चर्चा, एकात्मता स्तोत्र">
+          <input type="text" id="samayEditKaryakram" required class="w-full border rounded-lg p-2 text-sm">
         </div>
 
         <div>
@@ -752,127 +911,24 @@
     </div>
   </div>
 
-  <!-- 4. USER ROLE SELECTOR MODAL -->
-  <div id="loginModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-t-4 border-saffron-600">
-      <div class="flex justify-between items-center mb-3">
-        <h3 class="font-bold text-lg text-stone-800 flex items-center gap-2">
-          <i class="fa-solid fa-user-gear text-saffron-600"></i> कार्यकर्ता दायित्व चुनें
-        </h3>
-        <button onclick="closeLoginModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
-      </div>
-      <p class="text-xs text-stone-500 mb-4">
-        उपस्थिति भरने, संपादन करने अथवा प्रतिवेदन देखने हेतु अपना नाम चुनें:
-      </p>
-
-      <div class="space-y-3">
-        <div>
-          <label class="block text-xs font-bold text-stone-700 mb-1">कार्यकर्ता का नाम:</label>
-          <select id="userSelector" class="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-saffron-500 bg-stone-50">
-          </select>
-        </div>
-
-        <div class="p-3 bg-amber-50 rounded-lg border border-amber-200 text-xs text-amber-900 space-y-1">
-          <p><strong>अधिकार नियम (RBAC Scope):</strong></p>
-          <p>• <strong>3, 4 (नगर कार्यवाह / सह कार्यवाह):</strong> नगर की सभी शाखाओं का डेटा, सांख्यिकी विश्लेषण एवं संपादन देख सकते हैं।</p>
-          <p>• <strong>1 (शाखा कार्यवाह), 2 (मुख्यशिक्षक), 6 (गटनायक):</strong> केवल अपनी ही शाखा का डेटा, उपस्थिति, समय सारिणी एवं सांख्यिकी देख/भर सकते हैं।</p>
-        </div>
-
-        <button onclick="applyUserSelection()" class="w-full bg-saffron-600 hover:bg-saffron-700 text-white font-bold py-2.5 rounded-lg text-sm shadow transition">
-          लागू करें
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Footer -->
-  <footer class="bg-stone-900 text-stone-400 text-xs py-4 border-t border-stone-800 mt-auto">
-    <div class="max-w-7xl mx-auto px-4 flex flex-wrap items-center justify-between gap-3">
-      <p>© राष्ट्रीय स्वयंसेवक संघ, जोधपुर नगर | स्वचालित प्रतिवेदन: प्रतिदिन प्रातः 9:30 AM</p>
-      <div class="flex items-center gap-3">
-        <button onclick="triggerManualMail()" class="bg-stone-800 hover:bg-stone-700 text-amber-300 border border-stone-700 px-3 py-1.5 rounded text-xs transition flex items-center gap-1.5 font-bold">
-          <i class="fa-solid fa-envelope-circle-check"></i> 9:30 AM प्रतिवेदन टेस्ट भेजें
-        </button>
-      </div>
-    </div>
-  </footer>
-
-  <!-- App Script Logic -->
+  <!-- App Logic -->
   <script>
     // =========================================================================
     // CONFIGURATION: Google Apps Script Web App URL
     // =========================================================================
     const API_URL = "https://script.google.com/macros/s/AKfycbwl7SDh-ZIQlbwnon6fG8ZyYWb0hr5JiHCsGBXX453AihKzhbA1wuM7KPsCqQjo2eTXfA/exec"; 
 
-    // Initial State (Defaulting to 25 students of दिव्यजोत)
-    const INITIAL_STUDENTS = [
-      { ID: 1, "First Name": "सुशांत", "Last Name": "वांढेकर", Shakha: "दिव्यजोत", Responcibility: 3, Phone: "9657339396", SecondaryName: "सुशांत", Email: "sushantwandhekar4@gmail.com" },
-      { ID: 2, "First Name": "रमेशभाई", "Last Name": "प्रजापती", Shakha: "दिव्यजोत", Responcibility: 7, Phone: "9327554911", SecondaryName: "रमेशभाई", Email: "rameshprajapati9327@gmail.com" },
-      { ID: 3, "First Name": "पाटिल दादा", "Last Name": "हिरमणी पाटील", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "9727653091", SecondaryName: "पाटील दादा", Email: "hiramani1104@gmail.com" },
-      { ID: 4, "First Name": "नरेंद्रदादा", "Last Name": "गोस्वामी", Shakha: "दिव्यजोत", Responcibility: 6, Phone: "9978901966", SecondaryName: "नरेंद्रदादा", Email: "xyz@gmail.com" },
-      { ID: 5, "First Name": "गोकुळ", "Last Name": "रबारी", Shakha: "दिव्यजोत", Responcibility: 7, Phone: "9601832181", SecondaryName: "गोकुळ", Email: "gokulrabari1974@gmail.com" },
-      { ID: 6, "First Name": "निखिल", "Last Name": "राजोरिया", Shakha: "दिव्यजोत", Responcibility: 2, Phone: "9131316575", SecondaryName: "निखिलभाई", Email: "niktrarajo@gmail.com" },
-      { ID: 7, "First Name": "हार्दिक", "Last Name": "टिंबडिया", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "8758766714", SecondaryName: "हार्दिक", Email: "timbadiyahard32@gmail.com" },
-      { ID: 8, "First Name": "गणेश", "Last Name": "शिवहरे", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "8435877005", SecondaryName: "गणेशभाई", Email: "shivhareg1979@gmail.com" },
-      { ID: 9, "First Name": "आशिष", "Last Name": "प्रजापती", Shakha: "दिव्यजोत", Responcibility: 7, Phone: "9510425892", SecondaryName: "आशिष", Email: "ashish2502.prajapati@gmail.com" },
-      { ID: 10, "First Name": "किशोर", "Last Name": "प्रजापती", Shakha: "दिव्यजोत", Responcibility: 1, Phone: "7779099922", SecondaryName: "किशोरभाई", Email: "kishor_sp86@yahoo.com" },
-      { ID: 11, "First Name": "अजय", "Last Name": "चड्ढा", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "9824412166", SecondaryName: "अजयभाई", Email: "chadhaajay1960@gmail.com" },
-      { ID: 12, "First Name": "हिमांशू", "Last Name": "पटेल", Shakha: "दिव्यजोत", Responcibility: 7, Phone: "9824027276", SecondaryName: "हिमांशूभाई", Email: "hsptl82@gmail.com" },
-      { ID: 13, "First Name": "नेहाल", "Last Name": "मेहता", Shakha: "दिव्यजोत", Responcibility: 6, Phone: "9023840891", SecondaryName: "नेहालभाई", Email: "nhl_mehta@yahoo.com" },
-      { ID: 14, "First Name": "भारतभाई", "Last Name": "टिंबडिया", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "982503653", SecondaryName: "भारतभाई", Email: "vishwasgroup11@gmail.com" },
-      { ID: 15, "First Name": "किशोरभाई सिंघल", "Last Name": "सिंघल", Shakha: "दिव्यजोत", Responcibility: 6, Phone: "8332022161", SecondaryName: "किशोरभाई", Email: "ksinghal2507@gmail.com" },
-      { ID: 16, "First Name": "अरविंदभाई", "Last Name": "चौहान", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "9780616173", SecondaryName: "अरविंदभाई", Email: "aravindchauhan1@gmail.com" },
-      { ID: 17, "First Name": "विशालभाई", "Last Name": "शाह", Shakha: "दिव्यजोत", Responcibility: 6, Phone: "9327787700", SecondaryName: "विशालभाई", Email: "vishalshah00715@gmail.com" },
-      { ID: 18, "First Name": "अमरचंद दादा", "Last Name": "हुंडिया", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "9427859023", SecondaryName: "अमरचंददादा", Email: "amarchandhundiya@gmail.com" },
-      { ID: 19, "First Name": "वैभव", "Last Name": "उपासनी", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "8087640789", SecondaryName: "वैभव", Email: "upasanivaibhav7@gmail.com" },
-      { ID: 20, "First Name": "मयूर", "Last Name": "सपकाळे", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "9970212740", SecondaryName: "मयूर", Email: "sapkalem405@gmail.com" },
-      { ID: 21, "First Name": "राजुलभाई", "Last Name": "पंड्या", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "9898017271", SecondaryName: "राजुलभाई", Email: "rajulpandya@yahoo.com" },
-      { ID: 22, "First Name": "किशन", "Last Name": "झालवाडिया", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "7600062619", SecondaryName: "किशन", Email: "kishanzalavadia11@gmail.com" },
-      { ID: 23, "First Name": "दिपभाई", "Last Name": "भोजणी", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "9727139999", SecondaryName: "दिपभाई", Email: "deep.bhojani@gmail.com" },
-      { ID: 24, "First Name": "निर्भय", "Last Name": "भोजणी", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "9909076067", SecondaryName: "निर्भय", Email: "nirbhaybhojani@gmail.com" },
-      { ID: 25, "First Name": "राधेश", "Last Name": "भोजणी", Shakha: "दिव्यजोत", Responcibility: 0, Phone: "6359612900", SecondaryName: "राधेश", Email: "radheshdeepbhojani@gmail.com" }
-    ];
-
+    let currentUser = null;
     let appData = {
       todayDate: "",
-      students: [...INITIAL_STUDENTS],
-      courses: [
-        { Shakha: "दिव्यजोत", Description: "जोधपुर नगर", Image: "" },
-        { Shakha: "विवेकानंद", Description: "जोधपुर नगर", Image: "" },
-        { Shakha: "रविरश्मी", Description: "जोधपुर नगर", Image: "" }
-      ],
-      authorities: [
-        { ID: 1, Name: "शाखा कार्यवाह" },
-        { ID: 2, Name: "मुख्यशिक्षक" },
-        { ID: 0, Name: "स्वयंसेवक" },
-        { ID: 3, Name: "नगर कार्यवाह" },
-        { ID: 4, Name: "नगर सह कार्यवाह" },
-        { ID: 6, Name: "गटनायक" },
-        { ID: 7, Name: "उपगटनायक" }
-      ],
+      students: [],
+      courses: [],
+      authorities: [],
       routines: [],
       uniforms: [],
-      samaySarini: [
-        { Shakha: "दिव्यजोत", Day: "सोमवार", Karyakram: "एकात्मता स्तोत्र, एकात्मता मंत्र", Karyakarta: 12 },
-        { Shakha: "दिव्यजोत", Day: "मंगळवार", Karyakram: "बोध कथा", Karyakarta: 2 },
-        { Shakha: "दिव्यजोत", Day: "बुधवार", Karyakram: "चर्चा", Karyakarta: 4 },
-        { Shakha: "दिव्यजोत", Day: "गुरुवार", Karyakram: "सेवा दिन", Karyakarta: 11 },
-        { Shakha: "दिव्यजोत", Day: "शुक्रवार", Karyakram: "बोध कथा", Karyakarta: 15 },
-        { Shakha: "दिव्यजोत", Day: "शनिवार", Karyakram: "प्रेरक प्रसंग, दीर्घ कथा", Karyakarta: 1 },
-        { Shakha: "दिव्यजोत", Day: "रविवार", Karyakram: "समचार समीक्षा", Karyakarta: 8 }
-      ],
+      samaySarini: [],
       todayAttendance: [],
       attendanceLogs: []
-    };
-
-    // Default logged-in user: ID 6, Nikhil Rajoria, Mukhya Shikshak (Role 2)
-    let currentUser = {
-      id: 6,
-      name: "निखिल राजोरिया",
-      secondaryName: "निखिलभाई",
-      shakha: "दिव्यजोत",
-      authority: 2,
-      email: "niktrarajo@gmail.com"
     };
 
     let currentAnalyticsTimeframe = "today";
@@ -880,64 +936,168 @@
     let chart2Instance = null;
 
     setInterval(() => {
-      const now = new Date();
-      document.getElementById('clockDisplay').textContent = now.toLocaleTimeString('hi-IN');
+      const clockEl = document.getElementById('clockDisplay');
+      if (clockEl) clockEl.textContent = new Date().toLocaleTimeString('hi-IN');
     }, 1000);
 
     window.addEventListener('DOMContentLoaded', () => {
-      const today = new Date();
-      document.getElementById('todayDisplayDate').textContent = today.toLocaleDateString('hi-IN', {
-        day: '2-digit', month: '2-digit', year: 'numeric'
-      });
-      setupUI();
-      loadDataFromBackend(false);
+      const todayEl = document.getElementById('todayDisplayDate');
+      if (todayEl) {
+        todayEl.textContent = new Date().toLocaleDateString('hi-IN', {
+          day: '2-digit', month: '2-digit', year: 'numeric'
+        });
+      }
+
+      // Restore session if already logged in
+      const savedSession = sessionStorage.getItem("rss_jodhpur_user");
+      if (savedSession) {
+        try {
+          currentUser = JSON.parse(savedSession);
+          if (currentUser && [1, 2, 3, 4].includes(parseInt(currentUser.authority, 10))) {
+            enterAuthenticatedApp();
+            return;
+          }
+        } catch (e) {
+          sessionStorage.removeItem("rss_jodhpur_user");
+        }
+      }
+      showLoginGate();
     });
 
-    // Dynamic Google Sheet Sync
-    async function loadDataFromBackend(isManual = false) {
-      if (isManual) showNotice("Google Sheet से ताज़ा डेटा लोड हो रहा है...", "info");
-      
-      try {
-        const res = await fetch(`${API_URL}?action=getInitialData&_t=${Date.now()}`);
-        const data = await res.json();
-        
-        if (data && data.success && Array.isArray(data.students) && data.students.length > 0) {
-          appData.students = data.students;
-          if (data.courses) appData.courses = data.courses;
-          if (data.authorities) appData.authorities = data.authorities;
-          if (data.uniforms) appData.uniforms = data.uniforms;
-          if (data.routines) appData.routines = data.routines;
-          if (data.samaySarini) appData.samaySarini = data.samaySarini;
-          if (data.todayAttendance) appData.todayAttendance = data.todayAttendance;
-          if (data.attendanceLogs) appData.attendanceLogs = data.attendanceLogs;
-
-          setupUI();
-          if (isManual) showNotice(`सफलतापूर्वक ${appData.students.length} स्वयंसेवकों का डेटा लोड हुआ!`, "success");
-        }
-      } catch (err) {
-        console.warn("लाइव सिंक त्रुटि, स्थानीय डेटा सक्रिय है:", err);
+    // ==========================================
+    // 1. PASSWORD-PROTECTED LOGIN & LOGOUT
+    // ==========================================
+    function togglePasswordVisibility() {
+      const input = document.getElementById('loginPassword');
+      const icon = document.getElementById('passEyeIcon');
+      if (input.type === 'password') {
+        input.type = 'text';
+        icon.className = 'fa-solid fa-eye-slash';
+      } else {
+        input.type = 'password';
+        icon.className = 'fa-solid fa-eye';
       }
     }
 
-    function isNagarAuthority() {
-      return [3, 4].includes(currentUser.authority);
+    function showLoginGate() {
+      document.getElementById('loginGateScreen').classList.remove('hidden');
+      document.getElementById('authenticatedApp').classList.add('hidden');
+    }
+
+    function enterAuthenticatedApp() {
+      document.getElementById('loginGateScreen').classList.add('hidden');
+      document.getElementById('authenticatedApp').classList.remove('hidden');
+      applyRolePermissionsUI();
+      loadDataFromBackend(true);
+    }
+
+    async function handleLoginSubmit() {
+      const userId = document.getElementById('loginUserId').value.trim();
+      const password = document.getElementById('loginPassword').value.trim();
+      const errBanner = document.getElementById('loginErrorBanner');
+      const btn = document.getElementById('loginSubmitBtn');
+
+      errBanner.classList.add('hidden');
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>सत्यापन हो रहा है...</span>';
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "loginUser",
+            userId: userId,
+            password: password
+          })
+        });
+        const resp = await res.json();
+
+        if (resp.success && resp.user) {
+          currentUser = resp.user;
+          sessionStorage.setItem("rss_jodhpur_user", JSON.stringify(currentUser));
+          enterAuthenticatedApp();
+        } else {
+          errBanner.textContent = resp.error || "लॉगिन विफल हुआ।";
+          errBanner.classList.remove('hidden');
+        }
+      } catch (err) {
+        errBanner.textContent = "सर्वर संपर्क त्रुटि: " + err.message;
+        errBanner.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> <span>प्रवेश करें (Login)</span>';
+      }
+    }
+
+    function logoutUser() {
+      sessionStorage.removeItem("rss_jodhpur_user");
+      currentUser = null;
+      document.getElementById('loginUserId').value = "";
+      document.getElementById('loginPassword').value = "";
+      showLoginGate();
+    }
+
+    function isNagarAdmin() {
+      return currentUser && [3, 4].includes(parseInt(currentUser.authority, 10));
+    }
+
+    function applyRolePermissionsUI() {
+      const admin = isNagarAdmin();
+      document.getElementById('currentUserName').textContent = currentUser.secondaryName || currentUser.name;
+      const badgeLabel = admin ? "प्रशासक (Admin)" : "शाखा उप-प्रशासक (Sub-Admin)";
+      document.getElementById('currentUserRole').textContent = `${badgeLabel} • ${currentUser.shakha || "नगर"}`;
+
+      // Admin-only tabs (Authorities 3 & 4)
+      document.getElementById('tab-authorities').classList.toggle('hidden', !admin);
+      document.getElementById('tab-courses').classList.toggle('hidden', !admin);
+      document.getElementById('adminCombinedMailFooter').classList.toggle('hidden', !admin);
+
+      // Directory description
+      document.getElementById('directoryScopeDesc').textContent = admin
+        ? "प्रशासक दृश्य: आप जोधपुर नगर की सभी शाखाओं के स्वयंसेवकों को देख, जोड़, संपादित या हटा सकते हैं।"
+        : `उप-प्रशासक दृश्य: आप केवल "${currentUser.shakha}" शाखा के स्वयंसेवकों को देख व संपादित कर सकते हैं।`;
+    }
+
+    // ==========================================
+    // 2. DATA SYNC FROM BACKEND
+    // ==========================================
+    async function loadDataFromBackend(showLoading = false) {
+      if (!currentUser) return;
+      if (showLoading) showNotice("Google Sheet से ताज़ा डेटा लोड हो रहा है...", "info");
+
+      try {
+        const res = await fetch(`${API_URL}?action=getInitialData&authorId=${encodeURIComponent(currentUser.id)}&_t=${Date.now()}`);
+        const data = await res.json();
+
+        if (data && data.success) {
+          appData = data;
+          if (data.currentUser) {
+            currentUser = data.currentUser;
+            sessionStorage.setItem("rss_jodhpur_user", JSON.stringify(currentUser));
+            applyRolePermissionsUI();
+          }
+          hideNotice();
+          setupUI();
+        } else {
+          showNotice("त्रुटि: " + (data.error || "डेटा लोड नहीं हो सका"), "error");
+        }
+      } catch (err) {
+        showNotice("नेटवर्क त्रुटि: " + err.message, "error");
+      }
     }
 
     function setupUI() {
-      renderCurrentUserDisplay();
       populateDropdowns();
       renderAttendanceList();
       renderDirectoryTable();
       renderSamaySarini();
       renderUniformTable();
-      renderCourseTable();
+      if (isNagarAdmin()) {
+        renderAuthorityTable();
+        renderCourseTable();
+      }
       renderAnalyticsDashboard();
-    }
-
-    function renderCurrentUserDisplay() {
-      document.getElementById('currentUserName').textContent = currentUser.secondaryName || currentUser.name;
-      const roleName = getRoleName(currentUser.authority);
-      document.getElementById('currentUserRole').textContent = `${roleName} (${currentUser.shakha || "नगर"})`;
     }
 
     function getRoleName(roleId) {
@@ -945,46 +1105,49 @@
       return found ? found.Name : `दायित्व ${roleId}`;
     }
 
-    // Role-based dropdown scoping
     function populateDropdowns() {
-      const isNagar = isNagarAuthority();
-      const visibleCourses = isNagar 
-        ? appData.courses 
-        : appData.courses.filter(c => c.Shakha.trim() === currentUser.shakha.trim());
+      const admin = isNagarAdmin();
+      const visibleCourses = admin
+        ? appData.courses
+        : appData.courses.filter(c => String(c.Shakha).trim() === currentUser.shakha.trim());
 
       const shakhaSelects = ['attendanceShakhaSelect', 'uniformShakhaFilter', 'samayShakhaFilter', 'editShakha', 'addShakha'];
       shakhaSelects.forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
-        const currentVal = el.value;
+        const prev = el.value;
         el.innerHTML = "";
         visibleCourses.forEach(c => {
           const opt = document.createElement('option');
-          opt.value = c.Shakha.trim();
-          opt.textContent = c.Shakha.trim();
+          opt.value = String(c.Shakha).trim();
+          opt.textContent = String(c.Shakha).trim();
           el.appendChild(opt);
         });
-        if (currentVal && visibleCourses.some(c => c.Shakha.trim() === currentVal)) {
-          el.value = currentVal;
-        } else if (currentUser.shakha && visibleCourses.some(c => c.Shakha.trim() === currentUser.shakha.trim())) {
+        if (prev && visibleCourses.some(c => String(c.Shakha).trim() === prev)) {
+          el.value = prev;
+        } else if (currentUser.shakha && visibleCourses.some(c => String(c.Shakha).trim() === currentUser.shakha.trim())) {
           el.value = currentUser.shakha.trim();
         }
       });
 
-      // Directory filter dropdown
-      const dirFilterEl = document.getElementById('dirShakhaFilter');
-      if (dirFilterEl) {
-        dirFilterEl.innerHTML = isNagar ? '<option value="ALL">समस्त जोधपुर नगर</option>' : '';
+      // Directory & Authority Shakha filters
+      ['dirShakhaFilter', 'authShakhaFilter'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = admin ? '<option value="ALL">समस्त जोधपुर नगर</option>' : '';
         visibleCourses.forEach(c => {
           const opt = document.createElement('option');
-          opt.value = c.Shakha.trim();
-          opt.textContent = c.Shakha.trim();
-          dirFilterEl.appendChild(opt);
+          opt.value = String(c.Shakha).trim();
+          opt.textContent = String(c.Shakha).trim();
+          el.appendChild(opt);
         });
-        if (!isNagar && currentUser.shakha) {
-          dirFilterEl.value = currentUser.shakha.trim();
+        if (!admin && currentUser.shakha) {
+          el.value = currentUser.shakha.trim();
+        } else if (prev) {
+          el.value = prev;
         }
-      }
+      });
 
       // Role dropdowns
       ['editRole', 'addRole'].forEach(id => {
@@ -1011,29 +1174,17 @@
           el.appendChild(opt);
         });
       });
-
-      // User switch modal
-      const uEl = document.getElementById('userSelector');
-      uEl.innerHTML = "";
-      appData.students.forEach(s => {
-        const opt = document.createElement('option');
-        opt.value = s.ID;
-        const rName = getRoleName(s.Responcibility);
-        opt.textContent = `${s.SecondaryName || s['First Name']} [${rName}] - ${s.Shakha}`;
-        if (s.ID === currentUser.id) opt.selected = true;
-        uEl.appendChild(opt);
-      });
     }
 
     // ==========================================
-    // 1. ATTENDANCE & OVERWRITE
+    // 3. ATTENDANCE & SELF-REPORT EMAIL (1 & 2)
     // ==========================================
     function renderAttendanceList() {
-      const selectedShakha = document.getElementById('attendanceShakhaSelect').value || currentUser.shakha || "दिव्यजोत";
+      const selectedShakha = document.getElementById('attendanceShakhaSelect').value || currentUser.shakha;
       document.getElementById('shakhaNameTitle').textContent = selectedShakha;
 
       const searchTerm = (document.getElementById('studentSearchInput').value || "").trim().toLowerCase();
-      let shakhaStudents = appData.students.filter(s => (s.Shakha || "").trim() === selectedShakha.trim());
+      let shakhaStudents = appData.students.filter(s => String(s.Shakha || "").trim() === selectedShakha.trim());
 
       if (searchTerm) {
         shakhaStudents = shakhaStudents.filter(s => {
@@ -1050,15 +1201,12 @@
 
       const markedEmails = new Set(
         appData.todayAttendance
-          .filter(a => (a.Shakha || "").trim() === selectedShakha.trim())
-          .map(a => (a.Email || "").trim().toLowerCase())
+          .filter(a => String(a.Shakha || "").trim() === selectedShakha.trim())
+          .map(a => String(a.Email || "").trim().toLowerCase())
       );
 
-      let presentCount = 0;
-
       shakhaStudents.forEach((student, idx) => {
-        const isPresent = markedEmails.has((student.Email || "").trim().toLowerCase());
-        if (isPresent) presentCount++;
+        const isPresent = markedEmails.has(String(student.Email || "").trim().toLowerCase());
 
         const tr = document.createElement('tr');
         tr.className = "hover:bg-orange-50/40 transition duration-150";
@@ -1107,17 +1255,7 @@
     });
 
     async function submitAttendance() {
-      if (![1, 2, 6, 3, 4].includes(currentUser.authority)) {
-        alert("अनधिकृत: केवल शाखा कार्यवाह (1), मुख्यशिक्षक (2) या गटनायक (6) ही उपस्थिति भर सकते हैं।");
-        return;
-      }
-
       const shakha = document.getElementById('attendanceShakhaSelect').value;
-      if (!isNagarAuthority() && shakha !== currentUser.shakha) {
-        alert("आप केवल अपनी ही शाखा की उपस्थिति भर सकते हैं।");
-        return;
-      }
-
       const checkedBoxes = document.querySelectorAll('.att-checkbox:checked');
       const records = [];
 
@@ -1134,7 +1272,7 @@
         if (!confirm("किसी भी स्वयंसेवक पर टिक नहीं है। क्या आप शून्य उपस्थिति से ओवरराइट करना चाहते हैं?")) return;
       }
 
-      showNotice("उपस्थिति Google Sheet में अद्यतित (Overwrite) की जा रही है...", "info");
+      showNotice("उपस्थिति सुरक्षित की जा रही है...", "info");
 
       try {
         const res = await fetch(API_URL, {
@@ -1149,7 +1287,7 @@
         });
         const resp = await res.json();
         if (resp.success) {
-          showNotice(resp.message || `सफलतापूर्वक ${records.length} स्वयंसेवकों की उपस्थिति दर्ज हुई।`, "success");
+          showNotice(resp.message, "success");
           loadDataFromBackend(false);
         } else {
           showNotice("त्रुटि: " + resp.error, "error");
@@ -1159,246 +1297,260 @@
       }
     }
 
-    // ==========================================
-    // 2. PRESENT STUDENT COUNT BASED ANALYTICS
-    // ==========================================
-    function changeAnalyticsTimeframe(tf) {
-      currentAnalyticsTimeframe = tf;
-      ['today', 'week', 'month'].forEach(t => {
-        const btn = document.getElementById(`btn-time-${t}`);
-        if (t === tf) {
-          btn.className = "px-4 py-2 rounded-lg bg-saffron-600 text-white shadow-sm transition";
+    // Self-Report Email (Authorities 1 & 2 send to their own email only)
+    async function sendMyOwnReportMail() {
+      if (!confirm(`क्या आप "${currentUser.shakha}" शाखा की आज की उपस्थिति रिपोर्ट केवल अपनी ईमेल आईडी (${currentUser.email}) पर भेजना चाहते हैं?`)) return;
+      showNotice("आपका प्रतिवेदन आपके ईमेल पर भेजा जा रहा है...", "info");
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "sendMyReport",
+            authorId: currentUser.id
+          })
+        });
+        const resp = await res.json();
+        if (resp.success) {
+          showNotice(resp.message, "success");
         } else {
-          btn.className = "px-4 py-2 rounded-lg text-stone-600 hover:text-stone-900 transition";
+          showNotice("त्रुटि: " + resp.error, "error");
         }
-      });
-      renderAnalyticsDashboard();
+      } catch (err) {
+        showNotice("ईमेल भेजने में त्रुटि: " + err.message, "error");
+      }
     }
 
-    function renderAnalyticsDashboard() {
-      const isNagar = isNagarAuthority();
-      const visibleCourses = isNagar 
-        ? appData.courses 
-        : appData.courses.filter(c => c.Shakha.trim() === currentUser.shakha.trim());
+    // Combined Report Manual Trigger (Admin 3 & 4 only)
+    async function triggerCombinedNagarMail() {
+      if (!isNagarAdmin()) return;
+      if (!confirm("क्या आप समस्त नगर की संयुक्त उपस्थिति रिपोर्ट दायित्व 3 और 4 को भेजना चाहते हैं?")) return;
+      showNotice("संयुक्त नगर प्रतिवेदन भेजा जा रहा है...", "info");
 
-      const shakhas = visibleCourses.map(c => c.Shakha.trim());
+      try {
+        const res = await fetch(`${API_URL}?action=triggerCombinedMail&authorId=${encodeURIComponent(currentUser.id)}&_t=${Date.now()}`);
+        const resp = await res.json();
+        if (resp.success) {
+          showNotice(resp.message, "success");
+        } else {
+          showNotice("त्रुटि: " + resp.error, "error");
+        }
+      } catch (err) {
+        showNotice("त्रुटि: " + err.message, "error");
+      }
+    }
 
-      document.getElementById('analyticsSubtitle').textContent = isNagar
-        ? "समस्त जोधपुर नगर की शाखाओं की उपस्थिति रिपोर्ट"
-        : `केवल ${currentUser.shakha} शाखा की उपस्थिति रिपोर्ट`;
+    // ==========================================
+    // 4. AUTHORITY MANAGEMENT (ADMIN 3 & 4 ONLY)
+    // ==========================================
+    function renderAuthorityTable() {
+      if (!isNagarAdmin()) return;
 
-      const now = new Date();
-      let startDate = new Date();
-      if (currentAnalyticsTimeframe === 'today') {
-        startDate.setHours(0,0,0,0);
-        document.getElementById('tablePeriodLabel').textContent = "आज: " + now.toLocaleDateString('hi-IN');
-        document.getElementById('colActiveDays').textContent = "स्थिति";
-        document.getElementById('colTotalCount').textContent = "आज उपस्थित संख्या";
-        document.getElementById('colAvgCount').textContent = "आज की उपस्थिति";
-        document.getElementById('kpiLabelTotalPresent').textContent = "आज कुल उपस्थित स्वयंसेवक";
-      } else if (currentAnalyticsTimeframe === 'week') {
-        startDate.setDate(now.getDate() - 7);
-        startDate.setHours(0,0,0,0);
-        document.getElementById('tablePeriodLabel').textContent = "विगत 7 दिवस";
-        document.getElementById('colActiveDays').textContent = "शाखा कार्य दिवस";
-        document.getElementById('colTotalCount').textContent = "कुल उपस्थिति योग";
-        document.getElementById('colAvgCount').textContent = "दैनिक औसत उपस्थिति";
-        document.getElementById('kpiLabelTotalPresent').textContent = "सप्ताह में कुल उपस्थिति";
-      } else {
-        startDate.setDate(now.getDate() - 30);
-        startDate.setHours(0,0,0,0);
-        document.getElementById('tablePeriodLabel').textContent = "विगत 30 दिवस";
-        document.getElementById('colActiveDays').textContent = "शाखा कार्य दिवस";
-        document.getElementById('colTotalCount').textContent = "कुल उपस्थिति योग";
-        document.getElementById('colAvgCount').textContent = "दैनिक औसत उपस्थिति";
-        document.getElementById('kpiLabelTotalPresent').textContent = "माह में कुल उपस्थिति";
+      const shakhaFilter = document.getElementById('authShakhaFilter').value;
+      const search = (document.getElementById('authSearchInput').value || "").trim().toLowerCase();
+      const tbody = document.getElementById('authorityTbody');
+      tbody.innerHTML = "";
+
+      let list = appData.students;
+      if (shakhaFilter !== "ALL") {
+        list = list.filter(s => String(s.Shakha || "").trim() === shakhaFilter.trim());
+      }
+      if (search) {
+        list = list.filter(s => {
+          const name = `${s['First Name']} ${s['Last Name']} ${s.SecondaryName || ""}`.toLowerCase();
+          const phone = String(s.Phone || "");
+          return name.includes(search) || phone.includes(search);
+        });
       }
 
-      const stats = {};
-      shakhas.forEach(s => {
-        const enrolled = appData.students.filter(st => (st.Shakha || "").trim() === s).length;
-        stats[s] = {
-          shakha: s,
-          enrolled: enrolled,
-          totalPresent: 0,
-          uniqueDays: new Set(),
-          averageDaily: 0,
-          attendanceRate: 0
-        };
-      });
-
-      const logs = appData.attendanceLogs || [];
-      const todayStr = new Date().toISOString().split('T')[0];
-
-      logs.forEach(log => {
-        if (!log.Date) return;
-        const logDate = new Date(log.Date);
-        if (isNaN(logDate.getTime())) return;
-
-        const dayKey = logDate.toISOString().split('T')[0];
-        const sName = (log.Shakha || "").trim();
-
-        if (stats[sName]) {
-          if (currentAnalyticsTimeframe === 'today') {
-            if (dayKey === todayStr) {
-              stats[sName].totalPresent++;
-              stats[sName].uniqueDays.add(dayKey);
-            }
-          } else if (logDate >= startDate && logDate <= now) {
-            stats[sName].totalPresent++;
-            stats[sName].uniqueDays.add(dayKey);
-          }
-        }
-      });
-
-      let totalPresentAccum = 0;
-      let totalEnrolledSum = 0;
-
-      Object.values(stats).forEach(st => {
-        totalPresentAccum += st.totalPresent;
-        totalEnrolledSum += st.enrolled;
-
-        if (currentAnalyticsTimeframe === 'today') {
-          st.averageDaily = st.totalPresent;
-          st.attendanceRate = st.enrolled > 0 ? ((st.totalPresent / st.enrolled) * 100).toFixed(1) : 0;
-        } else {
-          const days = st.uniqueDays.size > 0 ? st.uniqueDays.size : 1;
-          st.averageDaily = (st.totalPresent / days).toFixed(1);
-          st.attendanceRate = st.enrolled > 0 ? ((parseFloat(st.averageDaily) / st.enrolled) * 100).toFixed(1) : 0;
-        }
-      });
-
-      document.getElementById('kpiTotalShakhas').textContent = shakhas.length;
-      document.getElementById('kpiTotalAttendance').textContent = totalPresentAccum;
-      
-      const overallAvg = shakhas.length > 0 ? (totalPresentAccum / (currentAnalyticsTimeframe === 'today' ? 1 : Math.max(1, shakhas.length))).toFixed(1) : 0;
-      document.getElementById('kpiAvgAttendance').textContent = overallAvg;
-
-      const overallRate = totalEnrolledSum > 0 ? ((totalPresentAccum / (totalEnrolledSum * (currentAnalyticsTimeframe === 'today' ? 1 : 7))) * 100).toFixed(1) : 0;
-      document.getElementById('kpiTopShakha').textContent = overallRate + "%";
-
-      const tbody = document.getElementById('analyticsTableTbody');
-      tbody.innerHTML = "";
-      Object.values(stats).forEach(st => {
-        const daysDisplay = currentAnalyticsTimeframe === 'today'
-          ? (st.totalPresent > 0 ? "सक्रिय" : "शून्य")
-          : `${st.uniqueDays.size} दिवस`;
+      list.forEach(st => {
+        const currentRole = parseInt(st.Responcibility, 10);
+        const optionsHtml = appData.authorities.map(a =>
+          `<option value="${a.ID}" ${parseInt(a.ID, 10) === currentRole ? 'selected' : ''}>${a.Name} (${a.ID})</option>`
+        ).join("");
 
         const tr = document.createElement('tr');
-        tr.className = "hover:bg-orange-50/30";
+        tr.className = "hover:bg-orange-50/40";
         tr.innerHTML = `
-          <td class="p-3 font-bold text-stone-800">${st.shakha}</td>
-          <td class="p-3 text-center text-stone-600">${st.enrolled}</td>
-          <td class="p-3 text-center text-stone-600">${daysDisplay}</td>
-          <td class="p-3 text-center font-bold text-emerald-700">${st.totalPresent}</td>
-          <td class="p-3 text-center bg-orange-50 font-bold text-saffron-800">
-            <span class="bg-saffron-100 px-3 py-1 rounded-full border border-saffron-200">
-              ${st.averageDaily}
-            </span>
+          <td class="p-2.5 text-center font-bold text-stone-500">${st.ID}</td>
+          <td class="p-2.5 font-bold text-stone-800">${st['First Name']} ${st['Last Name'] || ""}</td>
+          <td class="p-2.5"><span class="bg-orange-100 text-saffron-800 text-xs font-semibold px-2 py-0.5 rounded">${st.Shakha}</span></td>
+          <td class="p-2.5 font-mono text-xs text-stone-600">${st.Phone || "-"}</td>
+          <td class="p-2.5 text-xs font-bold text-stone-700">${getRoleName(currentRole)}</td>
+          <td class="p-2.5 text-center">
+            <div class="flex items-center justify-center gap-1.5">
+              <select id="role-select-${st.ID}" class="border border-stone-300 rounded px-2 py-1 text-xs bg-white">
+                ${optionsHtml}
+              </select>
+              <button onclick="saveNewAuthority(${st.ID})" class="bg-saffron-600 hover:bg-saffron-700 text-white text-xs font-bold px-2.5 py-1 rounded transition">
+                सहेजें
+              </button>
+            </div>
           </td>
-          <td class="p-3 text-center font-bold text-stone-700">${st.attendanceRate}%</td>
         `;
         tbody.appendChild(tr);
       });
-
-      renderAnalyticsCharts(stats);
     }
 
-    function renderAnalyticsCharts(stats) {
-      const shakhaNames = Object.keys(stats);
-      const presentData = shakhaNames.map(s => stats[s].averageDaily);
-      const enrolledData = shakhaNames.map(s => stats[s].enrolled);
+    async function saveNewAuthority(targetStudentId) {
+      if (!isNagarAdmin()) return;
+      const newAuthority = document.getElementById(`role-select-${targetStudentId}`).value;
 
-      const ctx1 = document.getElementById('analyticsChart1').getContext('2d');
-      if (chart1Instance) chart1Instance.destroy();
-
-      document.getElementById('chart1Title').innerHTML = currentAnalyticsTimeframe === 'today'
-        ? '<i class="fa-solid fa-chart-column text-saffron-600"></i> आज उपस्थित संख्या (वास्तविक उपस्थिति)'
-        : `<i class="fa-solid fa-chart-column text-saffron-600"></i> ${currentAnalyticsTimeframe === 'week' ? 'साप्ताहिक' : 'मासिक'} दैनिक औसत उपस्थिति`;
-
-      chart1Instance = new Chart(ctx1, {
-        type: 'bar',
-        data: {
-          labels: shakhaNames,
-          datasets: [
-            {
-              label: 'उपस्थित संख्या (Present)',
-              data: presentData,
-              backgroundColor: '#ea580c',
-              borderRadius: 6
-            },
-            {
-              label: 'कुल नामांकित (Enrolled)',
-              data: enrolledData,
-              backgroundColor: '#fed7aa',
-              borderRadius: 6
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { position: 'top', labels: { font: { family: 'Mukta' } } } },
-          scales: { y: { beginAtZero: true } }
+      showNotice("दायित्व परिवर्तित किया जा रहा है...", "info");
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "changeAuthority",
+            targetStudentId: targetStudentId,
+            newAuthority: newAuthority,
+            authorId: currentUser.id
+          })
+        });
+        const resp = await res.json();
+        if (resp.success) {
+          showNotice(resp.message, "success");
+          loadDataFromBackend(false);
+        } else {
+          showNotice("त्रुटि: " + resp.error, "error");
         }
-      });
-
-      const ctx2 = document.getElementById('analyticsChart2').getContext('2d');
-      if (chart2Instance) chart2Instance.destroy();
-
-      const daysCount = currentAnalyticsTimeframe === 'today' ? 1 : (currentAnalyticsTimeframe === 'week' ? 7 : 14);
-      const dayLabels = [];
-      const trendValues = [];
-      const allowedShakhaSet = new Set(shakhaNames);
-
-      for (let i = daysCount - 1; i >= 0; i--) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
-        const dayStr = d.toISOString().split('T')[0];
-        dayLabels.push(d.toLocaleDateString('hi-IN', { weekday: 'short', day: 'numeric' }));
-
-        const count = (appData.attendanceLogs || []).filter(l => {
-          if (!l.Date || !allowedShakhaSet.has((l.Shakha || "").trim())) return false;
-          const lDateStr = new Date(l.Date).toISOString().split('T')[0];
-          return lDateStr === dayStr;
-        }).length;
-
-        trendValues.push(count);
+      } catch (err) {
+        showNotice("त्रुटि: " + err.message, "error");
       }
-
-      chart2Instance = new Chart(ctx2, {
-        type: 'line',
-        data: {
-          labels: dayLabels,
-          datasets: [{
-            label: 'दैनिक उपस्थिति संख्या',
-            data: trendValues,
-            borderColor: '#c2410c',
-            backgroundColor: 'rgba(234, 88, 12, 0.12)',
-            fill: true,
-            tension: 0.35,
-            pointBackgroundColor: '#ea580c',
-            pointRadius: 4
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { position: 'top', labels: { font: { family: 'Mukta' } } } },
-          scales: { y: { beginAtZero: true } }
-        }
-      });
     }
 
     // ==========================================
-    // 3. DIRECTORY, EDIT, DELETE & ADD (DUPLICATE PROTECTED)
+    // 5. SHAKHA MANAGEMENT: ADD, RENAME, DELETE (ADMIN 3 & 4 ONLY)
+    // ==========================================
+    function renderCourseTable() {
+      if (!isNagarAdmin()) return;
+      const tbody = document.getElementById('courseTbody');
+      tbody.innerHTML = "";
+
+      appData.courses.forEach(c => {
+        const sName = String(c.Shakha || "").trim();
+        const sDesc = String(c.Description || "").trim();
+
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-orange-50/40";
+        tr.innerHTML = `
+          <td class="p-3 font-bold text-stone-800">${sName}</td>
+          <td class="p-3 text-stone-600 text-xs">${sDesc || "जोधपुर नगर शाखा"}</td>
+          <td class="p-3 text-center">
+            <div class="flex items-center justify-center gap-2">
+              <button onclick="openRenameShakhaModal('${escape(sName)}', '${escape(sDesc)}')" class="text-saffron-800 hover:bg-saffron-200 text-xs font-bold px-2.5 py-1 bg-saffron-100 rounded transition">
+                <i class="fa-solid fa-pen"></i> नाम बदलें
+              </button>
+              <button onclick="removeShakha('${escape(sName)}')" class="text-rose-700 hover:bg-rose-100 text-xs font-bold px-2.5 py-1 bg-rose-50 rounded transition">
+                <i class="fa-solid fa-trash"></i> हटाएं
+              </button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function submitAddShakha() {
+      if (!isNagarAdmin()) return;
+      const shakhaName = document.getElementById('newShakhaName').value.trim();
+      const shakhaDesc = document.getElementById('newShakhaDesc').value.trim();
+
+      showNotice("नई शाखा जोड़ी जा रही है...", "info");
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "manageCourse",
+          operation: "add",
+          shakhaData: { shakha: shakhaName, description: shakhaDesc },
+          authorId: currentUser.id
+        })
+      });
+      const resp = await res.json();
+      if (resp.success) {
+        showNotice(resp.message, "success");
+        document.getElementById('newShakhaName').value = "";
+        document.getElementById('newShakhaDesc').value = "";
+        loadDataFromBackend(false);
+      } else {
+        showNotice("त्रुटि: " + resp.error, "error");
+      }
+    }
+
+    function openRenameShakhaModal(oldNameEsc, oldDescEsc) {
+      const oldName = unescape(oldNameEsc);
+      const oldDesc = unescape(oldDescEsc);
+      document.getElementById('renameOldShakha').value = oldName;
+      document.getElementById('renameOldShakhaDisplay').textContent = oldName;
+      document.getElementById('renameNewShakha').value = oldName;
+      document.getElementById('renameNewDesc').value = oldDesc;
+      document.getElementById('renameShakhaModal').classList.remove('hidden');
+    }
+
+    function closeRenameShakhaModal() {
+      document.getElementById('renameShakhaModal').classList.add('hidden');
+    }
+
+    async function submitRenameShakha() {
+      const oldShakha = document.getElementById('renameOldShakha').value.trim();
+      const newShakha = document.getElementById('renameNewShakha').value.trim();
+      const description = document.getElementById('renameNewDesc').value.trim();
+
+      showNotice("शाखा का नाम परिवर्तित किया जा रहा है...", "info");
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "manageCourse",
+          operation: "rename",
+          shakhaData: { oldShakha, newShakha, description },
+          authorId: currentUser.id
+        })
+      });
+      const resp = await res.json();
+      if (resp.success) {
+        showNotice(resp.message, "success");
+        closeRenameShakhaModal();
+        loadDataFromBackend(false);
+      } else {
+        showNotice("त्रुटि: " + resp.error, "error");
+      }
+    }
+
+    async function removeShakha(shakhaNameEsc) {
+      const shakhaName = unescape(shakhaNameEsc);
+      if (!confirm(`क्या आप सचमुच शाखा "${shakhaName}" को हटाना चाहते हैं?`)) return;
+
+      showNotice("शाखा हटाई जा रही है...", "info");
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "manageCourse",
+          operation: "remove",
+          shakhaData: { shakha: shakhaName },
+          authorId: currentUser.id
+        })
+      });
+      const resp = await res.json();
+      if (resp.success) {
+        showNotice(resp.message, "success");
+        loadDataFromBackend(false);
+      } else {
+        showNotice("त्रुटि: " + resp.error, "error");
+      }
+    }
+
+    // ==========================================
+    // 6. DIRECTORY, EDIT, DELETE & ENROLLMENT
     // ==========================================
     function renderDirectoryTable() {
-      const isNagar = isNagarAuthority();
+      const admin = isNagarAdmin();
       let shakhaFilter = document.getElementById('dirShakhaFilter').value;
-      if (!isNagar) {
-        shakhaFilter = currentUser.shakha;
-      }
+      if (!admin) shakhaFilter = currentUser.shakha;
 
       const search = (document.getElementById('dirSearchInput').value || "").trim().toLowerCase();
       const tbody = document.getElementById('directoryTbody');
@@ -1406,7 +1558,7 @@
 
       let list = appData.students;
       if (shakhaFilter !== "ALL") {
-        list = list.filter(s => (s.Shakha || "").trim() === shakhaFilter.trim());
+        list = list.filter(s => String(s.Shakha || "").trim() === shakhaFilter.trim());
       }
 
       if (search) {
@@ -1415,16 +1567,11 @@
           const ln = (s['Last Name'] || "").toLowerCase();
           const sn = (s.SecondaryName || "").toLowerCase();
           const ph = String(s.Phone || "");
-          const rName = getRoleName(s.Responcibility).toLowerCase();
-          return fn.includes(search) || ln.includes(search) || sn.includes(search) || ph.includes(search) || rName.includes(search);
+          return fn.includes(search) || ln.includes(search) || sn.includes(search) || ph.includes(search);
         });
       }
 
-      const canEditGlobal = [1, 2, 3, 4].includes(currentUser.authority);
-
       list.forEach(st => {
-        const canEditThis = canEditGlobal && (isNagar || String(st.Shakha).trim() === currentUser.shakha);
-
         const tr = document.createElement('tr');
         tr.className = "hover:bg-orange-50/40";
         tr.innerHTML = `
@@ -1436,11 +1583,9 @@
           <td class="p-2.5 font-mono text-xs text-stone-600">${st.Phone || "-"}</td>
           <td class="p-2.5 hidden md:table-cell text-xs text-stone-500">${st.Email || "-"}</td>
           <td class="p-2.5 text-center">
-            <button onclick="openEditModal(${st.ID})" class="px-2.5 py-1 rounded text-xs font-bold transition flex items-center justify-center gap-1 mx-auto ${
-              canEditThis ? 'bg-saffron-100 text-saffron-800 hover:bg-saffron-200' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-            }">
-              <i class="${canEditThis ? 'fa-solid fa-pen-to-square' : 'fa-solid fa-eye'}"></i>
-              <span>${canEditThis ? 'संपादित करें' : 'देखें'}</span>
+            <button onclick="openEditModal(${st.ID})" class="px-2.5 py-1 rounded text-xs font-bold bg-saffron-100 text-saffron-800 hover:bg-saffron-200 transition flex items-center justify-center gap-1 mx-auto">
+              <i class="fa-solid fa-pen-to-square"></i>
+              <span>संपादित करें</span>
             </button>
           </td>
         `;
@@ -1448,13 +1593,11 @@
       });
     }
 
-    // Edit Modal Logic (Strictly in-place update)
     function openEditModal(studentId) {
       const student = appData.students.find(s => parseInt(s.ID, 10) === parseInt(studentId, 10));
       if (!student) return;
 
-      const isNagar = isNagarAuthority();
-      const canEdit = [1, 2, 3, 4].includes(currentUser.authority) && (isNagar || String(student.Shakha).trim() === currentUser.shakha);
+      const admin = isNagarAdmin();
 
       document.getElementById('editStudentId').value = student.ID;
       document.getElementById('editFirstName').value = student['First Name'] || "";
@@ -1470,12 +1613,9 @@
       document.getElementById('editHeadshot').value = student.Headshot || "";
       document.getElementById('editAddress').value = student.Address || "";
 
-      const formElements = document.querySelectorAll('#editStudentForm input, #editStudentForm select, #editStudentForm textarea');
-      formElements.forEach(el => el.disabled = !canEdit);
-
-      document.getElementById('editSaveBtn').style.display = canEdit ? 'block' : 'none';
-      document.getElementById('editDeleteBtn').style.display = canEdit ? 'block' : 'none';
-      document.getElementById('editAccessNotice').classList.toggle('hidden', canEdit);
+      // Only Authorities 3 & 4 can change Role or Shakha
+      document.getElementById('editRole').disabled = !admin;
+      document.getElementById('editShakha').disabled = !admin;
 
       document.getElementById('studentEditModal').classList.remove('hidden');
     }
@@ -1488,11 +1628,10 @@
       try {
         const d = new Date(dateVal);
         if (!isNaN(d.getTime())) return d.toISOString().split('T')[0];
-      } catch(e) {}
+      } catch (e) {}
       return "";
     }
 
-    // Submit Edit
     async function submitStudentEdit() {
       const studentId = document.getElementById('editStudentId').value;
       if (!studentId) return;
@@ -1527,9 +1666,9 @@
         });
         const resp = await res.json();
         if (resp.success) {
-          showNotice(resp.message || "विवरण सफलतापूर्वक अद्यतित हुआ!", "success");
+          showNotice(resp.message, "success");
           closeEditModal();
-          loadDataFromBackend(true);
+          loadDataFromBackend(false);
         } else {
           showNotice("त्रुटि: " + resp.error, "error");
         }
@@ -1538,16 +1677,14 @@
       }
     }
 
-    // Delete Student
     async function deleteCurrentStudent() {
       const studentId = document.getElementById('editStudentId').value;
       const sName = document.getElementById('editFirstName').value + " " + document.getElementById('editLastName').value;
       if (!studentId) return;
 
-      if (!confirm(`क्या आप सचमुच स्वयंसेवक "${sName}" (ID: ${studentId}) को हटाना चाहते हैं?`)) return;
+      if (!confirm(`क्या आप सचमुच स्वयंसेवक "${sName}" को हटाना चाहते हैं?`)) return;
 
       showNotice("स्वयंसेवक हटाया जा रहा है...", "info");
-
       try {
         const res = await fetch(API_URL, {
           method: "POST",
@@ -1560,27 +1697,26 @@
         });
         const resp = await res.json();
         if (resp.success) {
-          showNotice(resp.message || "स्वयंसेवक हटा दिया गया!", "success");
+          showNotice(resp.message, "success");
           closeEditModal();
-          loadDataFromBackend(true);
+          loadDataFromBackend(false);
         } else {
           showNotice("त्रुटि: " + resp.error, "error");
         }
       } catch (err) {
-        showNotice("अनुरोध विफल: " + err.message, "error");
+        showNotice("त्रुटि: " + err.message, "error");
       }
     }
 
-    // Add New Student Modal & Submit (Duplicate Validation)
     function openEnrollNewModal() {
-      if (![1, 2, 6, 3, 4].includes(currentUser.authority)) {
-        alert("नया स्वयंसेवक जोड़ने की अनुमति नहीं है।");
-        return;
-      }
+      const admin = isNagarAdmin();
       document.getElementById('addStudentForm').reset();
-      if (!isNagarAuthority() && currentUser.shakha) {
+      if (!admin && currentUser.shakha) {
         document.getElementById('addShakha').value = currentUser.shakha;
+        document.getElementById('addRole').value = 0;
       }
+      document.getElementById('addShakha').disabled = !admin;
+      document.getElementById('addRole').disabled = !admin;
       document.getElementById('studentAddModal').classList.remove('hidden');
     }
 
@@ -1592,20 +1728,6 @@
       const firstName = document.getElementById('addFirstName').value.trim();
       const lastName = document.getElementById('addLastName').value.trim();
       const phone = document.getElementById('addPhone').value.trim();
-      const cleanPhone = phone.replace(/\D/g, "");
-      const fullName = (firstName + " " + lastName).toLowerCase();
-
-      // Frontend duplicate check
-      const duplicate = appData.students.find(s => {
-        const sPhone = String(s.Phone || "").replace(/\D/g, "");
-        const sName = (String(s['First Name'] || "") + " " + String(s['Last Name'] || "")).trim().toLowerCase();
-        return (cleanPhone.length >= 10 && sPhone.endsWith(cleanPhone.slice(-10))) || (sName === fullName);
-      });
-
-      if (duplicate) {
-        alert(`त्रुटि: इस नाम (${firstName} ${lastName}) या मोबाइल नंबर (${phone}) का स्वयंसेवक पहले से पंजीकृत है! (ID: ${duplicate.ID})`);
-        return;
-      }
 
       const studentData = {
         firstName: firstName,
@@ -1636,30 +1758,240 @@
         });
         const resp = await res.json();
         if (resp.success) {
-          showNotice(resp.message || "नया स्वयंसेवक सफलतापूर्वक पंजीकृत हुआ!", "success");
+          showNotice(resp.message, "success");
           closeAddModal();
-          loadDataFromBackend(true);
+          loadDataFromBackend(false);
         } else {
           showNotice("त्रुटि: " + resp.error, "error");
         }
       } catch (err) {
-        showNotice("अनुरोध विफल: " + err.message, "error");
+        showNotice("त्रुटि: " + err.message, "error");
       }
     }
 
     // ==========================================
-    // 4. SAMAY SARINI (EDITABLE BY AUTH 1 & 2)
+    // 7. ANALYTICS DASHBOARD
+    // ==========================================
+    function changeAnalyticsTimeframe(tf) {
+      currentAnalyticsTimeframe = tf;
+      ['today', 'week', 'month'].forEach(t => {
+        const btn = document.getElementById(`btn-time-${t}`);
+        btn.className = t === tf
+          ? "px-4 py-2 rounded-lg bg-saffron-600 text-white shadow-sm transition"
+          : "px-4 py-2 rounded-lg text-stone-600 hover:text-stone-900 transition";
+      });
+      renderAnalyticsDashboard();
+    }
+
+    function renderAnalyticsDashboard() {
+      const admin = isNagarAdmin();
+      const visibleCourses = admin
+        ? appData.courses
+        : appData.courses.filter(c => String(c.Shakha).trim() === currentUser.shakha.trim());
+
+      const shakhas = visibleCourses.map(c => String(c.Shakha).trim());
+
+      document.getElementById('analyticsSubtitle').textContent = admin
+        ? "समस्त जोधपुर नगर की शाखाओं की उपस्थिति रिपोर्ट"
+        : `केवल "${currentUser.shakha}" शाखा की उपस्थिति रिपोर्ट`;
+
+      const now = new Date();
+      let startDate = new Date();
+      if (currentAnalyticsTimeframe === 'today') {
+        startDate.setHours(0, 0, 0, 0);
+        document.getElementById('tablePeriodLabel').textContent = "आज: " + now.toLocaleDateString('hi-IN');
+        document.getElementById('colActiveDays').textContent = "स्थिति";
+        document.getElementById('colTotalCount').textContent = "आज उपस्थित संख्या";
+        document.getElementById('colAvgCount').textContent = "आज की उपस्थिति";
+        document.getElementById('kpiLabelTotalPresent').textContent = "आज कुल उपस्थित";
+      } else if (currentAnalyticsTimeframe === 'week') {
+        startDate.setDate(now.getDate() - 7);
+        startDate.setHours(0, 0, 0, 0);
+        document.getElementById('tablePeriodLabel').textContent = "विगत 7 दिवस";
+        document.getElementById('colActiveDays').textContent = "शाखा कार्य दिवस";
+        document.getElementById('colTotalCount').textContent = "कुल उपस्थिति योग";
+        document.getElementById('colAvgCount').textContent = "दैनिक औसत उपस्थिति";
+        document.getElementById('kpiLabelTotalPresent').textContent = "सप्ताह में कुल उपस्थिति";
+      } else {
+        startDate.setDate(now.getDate() - 30);
+        startDate.setHours(0, 0, 0, 0);
+        document.getElementById('tablePeriodLabel').textContent = "विगत 30 दिवस";
+        document.getElementById('colActiveDays').textContent = "शाखा कार्य दिवस";
+        document.getElementById('colTotalCount').textContent = "कुल उपस्थिति योग";
+        document.getElementById('colAvgCount').textContent = "दैनिक औसत उपस्थिति";
+        document.getElementById('kpiLabelTotalPresent').textContent = "माह में कुल उपस्थिति";
+      }
+
+      const stats = {};
+      shakhas.forEach(s => {
+        const enrolled = appData.students.filter(st => String(st.Shakha || "").trim() === s).length;
+        stats[s] = {
+          shakha: s,
+          enrolled: enrolled,
+          totalPresent: 0,
+          uniqueDays: new Set(),
+          averageDaily: 0,
+          attendanceRate: 0
+        };
+      });
+
+      const logs = appData.attendanceLogs || [];
+      const todayStr = new Date().toISOString().split('T')[0];
+
+      logs.forEach(log => {
+        if (!log.Date) return;
+        const logDate = new Date(log.Date);
+        if (isNaN(logDate.getTime())) return;
+
+        const dayKey = logDate.toISOString().split('T')[0];
+        const sName = String(log.Shakha || "").trim();
+
+        if (stats[sName]) {
+          if (currentAnalyticsTimeframe === 'today') {
+            if (dayKey === todayStr) {
+              stats[sName].totalPresent++;
+              stats[sName].uniqueDays.add(dayKey);
+            }
+          } else if (logDate >= startDate && logDate <= now) {
+            stats[sName].totalPresent++;
+            stats[sName].uniqueDays.add(dayKey);
+          }
+        }
+      });
+
+      let totalPresentAccum = 0;
+      let totalAvgSum = 0;
+      let totalRateSum = 0;
+
+      Object.values(stats).forEach(st => {
+        totalPresentAccum += st.totalPresent;
+
+        if (currentAnalyticsTimeframe === 'today') {
+          st.averageDaily = st.totalPresent;
+          st.attendanceRate = st.enrolled > 0 ? ((st.totalPresent / st.enrolled) * 100).toFixed(1) : 0;
+        } else {
+          const days = st.uniqueDays.size > 0 ? st.uniqueDays.size : 1;
+          st.averageDaily = (st.totalPresent / days).toFixed(1);
+          st.attendanceRate = st.enrolled > 0 ? ((parseFloat(st.averageDaily) / st.enrolled) * 100).toFixed(1) : 0;
+        }
+        totalAvgSum += parseFloat(st.averageDaily);
+        totalRateSum += parseFloat(st.attendanceRate);
+      });
+
+      document.getElementById('kpiTotalShakhas').textContent = shakhas.length;
+      document.getElementById('kpiTotalAttendance').textContent = totalPresentAccum;
+      document.getElementById('kpiAvgAttendance').textContent = shakhas.length > 0 ? (totalAvgSum / shakhas.length).toFixed(1) : 0;
+      document.getElementById('kpiTopShakha').textContent = (shakhas.length > 0 ? (totalRateSum / shakhas.length).toFixed(1) : 0) + "%";
+
+      const tbody = document.getElementById('analyticsTableTbody');
+      tbody.innerHTML = "";
+      Object.values(stats).forEach(st => {
+        const daysDisplay = currentAnalyticsTimeframe === 'today'
+          ? (st.totalPresent > 0 ? "सक्रिय" : "शून्य")
+          : `${st.uniqueDays.size} दिवस`;
+
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-orange-50/30";
+        tr.innerHTML = `
+          <td class="p-3 font-bold text-stone-800">${st.shakha}</td>
+          <td class="p-3 text-center text-stone-600">${st.enrolled}</td>
+          <td class="p-3 text-center text-stone-600">${daysDisplay}</td>
+          <td class="p-3 text-center font-bold text-emerald-700">${st.totalPresent}</td>
+          <td class="p-3 text-center bg-orange-50 font-bold text-saffron-800">
+            <span class="bg-saffron-100 px-3 py-1 rounded-full border border-saffron-200">${st.averageDaily}</span>
+          </td>
+          <td class="p-3 text-center font-bold text-stone-700">${st.attendanceRate}%</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      renderAnalyticsCharts(stats);
+    }
+
+    function renderAnalyticsCharts(stats) {
+      const shakhaNames = Object.keys(stats);
+      const presentData = shakhaNames.map(s => stats[s].averageDaily);
+      const enrolledData = shakhaNames.map(s => stats[s].enrolled);
+
+      const ctx1 = document.getElementById('analyticsChart1').getContext('2d');
+      if (chart1Instance) chart1Instance.destroy();
+
+      chart1Instance = new Chart(ctx1, {
+        type: 'bar',
+        data: {
+          labels: shakhaNames,
+          datasets: [
+            { label: 'उपस्थित संख्या (Present)', data: presentData, backgroundColor: '#ea580c', borderRadius: 6 },
+            { label: 'कुल नामांकित (Enrolled)', data: enrolledData, backgroundColor: '#fed7aa', borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'top', labels: { font: { family: 'Mukta' } } } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+
+      const ctx2 = document.getElementById('analyticsChart2').getContext('2d');
+      if (chart2Instance) chart2Instance.destroy();
+
+      const daysCount = currentAnalyticsTimeframe === 'today' ? 1 : (currentAnalyticsTimeframe === 'week' ? 7 : 14);
+      const dayLabels = [];
+      const trendValues = [];
+      const allowedShakhaSet = new Set(shakhaNames);
+
+      for (let i = daysCount - 1; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const dayStr = d.toISOString().split('T')[0];
+        dayLabels.push(d.toLocaleDateString('hi-IN', { weekday: 'short', day: 'numeric' }));
+
+        const count = (appData.attendanceLogs || []).filter(l => {
+          if (!l.Date || !allowedShakhaSet.has(String(l.Shakha || "").trim())) return false;
+          const lDateStr = new Date(l.Date).toISOString().split('T')[0];
+          return lDateStr === dayStr;
+        }).length;
+
+        trendValues.push(count);
+      }
+
+      chart2Instance = new Chart(ctx2, {
+        type: 'line',
+        data: {
+          labels: dayLabels,
+          datasets: [{
+            label: 'दैनिक उपस्थिति संख्या',
+            data: trendValues,
+            borderColor: '#c2410c',
+            backgroundColor: 'rgba(234, 88, 12, 0.12)',
+            fill: true,
+            tension: 0.35,
+            pointBackgroundColor: '#ea580c',
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'top', labels: { font: { family: 'Mukta' } } } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
+
+    // ==========================================
+    // 8. SAMAY SARINI, ROUTINE & UNIFORM
     // ==========================================
     function renderSamaySarini() {
-      const isNagar = isNagarAuthority();
+      const admin = isNagarAdmin();
       let shakha = document.getElementById('samayShakhaFilter').value;
-      if (!isNagar) shakha = currentUser.shakha;
+      if (!admin) shakha = currentUser.shakha;
 
       const tbody = document.getElementById('samayTbody');
       tbody.innerHTML = "";
 
-      const schedules = appData.samaySarini.filter(s => (s.Shakha || "").trim() === shakha.trim());
-      const canEdit = [1, 2, 3, 4].includes(currentUser.authority) && (isNagar || shakha.trim() === currentUser.shakha.trim());
+      const schedules = appData.samaySarini.filter(s => String(s.Shakha || "").trim() === shakha.trim());
 
       schedules.forEach(s => {
         const kId = s.Karyakarta;
@@ -1673,16 +2005,12 @@
           <td class="p-3 text-stone-600">${s.Shakha}</td>
           <td class="p-3 font-semibold text-stone-800">${s.Karyakram}</td>
           <td class="p-3 text-stone-700">
-            <span class="bg-orange-100 text-orange-800 px-2.5 py-0.5 rounded-full text-xs font-bold">
-              ${kName}
-            </span>
+            <span class="bg-orange-100 text-orange-800 px-2.5 py-0.5 rounded-full text-xs font-bold">${kName}</span>
           </td>
           <td class="p-3 text-center">
-            ${canEdit ? `
-              <button onclick="openSamayEditModal('${s.Shakha}', '${s.Day}', '${escape(s.Karyakram)}', '${s.Karyakarta}')" class="text-xs bg-saffron-100 hover:bg-saffron-200 text-saffron-800 font-bold px-2.5 py-1 rounded">
-                <i class="fa-solid fa-pen"></i> संपादन
-              </button>
-            ` : '<span class="text-stone-400 text-xs">सुरक्षित</span>'}
+            <button onclick="openSamayEditModal('${s.Shakha}', '${s.Day}', '${escape(s.Karyakram)}', '${s.Karyakarta}')" class="text-xs bg-saffron-100 hover:bg-saffron-200 text-saffron-800 font-bold px-2.5 py-1 rounded">
+              <i class="fa-solid fa-pen"></i> संपादन
+            </button>
           </td>
         `;
         tbody.appendChild(tr);
@@ -1697,7 +2025,7 @@
 
       const kSel = document.getElementById('samayEditKaryakarta');
       kSel.innerHTML = "";
-      const shakhaStudents = appData.students.filter(s => (s.Shakha || "").trim() === shakha.trim());
+      const shakhaStudents = appData.students.filter(s => String(s.Shakha || "").trim() === shakha.trim());
       shakhaStudents.forEach(st => {
         const opt = document.createElement('option');
         opt.value = st.ID;
@@ -1733,9 +2061,9 @@
         });
         const resp = await res.json();
         if (resp.success) {
-          showNotice(resp.message || "समय सारिणी सहेजी गई!", "success");
+          showNotice(resp.message, "success");
           closeSamayEditModal();
-          loadDataFromBackend(true);
+          loadDataFromBackend(false);
         } else {
           showNotice("त्रुटि: " + resp.error, "error");
         }
@@ -1744,15 +2072,7 @@
       }
     }
 
-    // ==========================================
-    // 5. DAILY ROUTINE & UNIFORM
-    // ==========================================
     async function submitDailyRoutine() {
-      if (![1, 2, 6, 3, 4].includes(currentUser.authority)) {
-        alert("केवल शाखा कार्यवाह, मुख्यशिक्षक या गटनायक ही दैनिक गतिविधि दर्ज कर सकते हैं।");
-        return;
-      }
-
       const shakha = document.getElementById('attendanceShakhaSelect').value;
       const routineData = {
         shakha: shakha,
@@ -1769,7 +2089,6 @@
       };
 
       showNotice("दैनिक गतिविधि सहेजी जा रही है...", "info");
-
       try {
         const res = await fetch(API_URL, {
           method: "POST",
@@ -1784,6 +2103,8 @@
         if (resp.success) {
           showNotice("दैनिक गतिविधि सफलतापूर्वक दर्ज हुई!", "success");
           document.getElementById('routineForm').reset();
+        } else {
+          showNotice("त्रुटि: " + resp.error, "error");
         }
       } catch (err) {
         showNotice("त्रुटि: " + err.message, "error");
@@ -1791,15 +2112,14 @@
     }
 
     function renderUniformTable() {
-      const isNagar = isNagarAuthority();
+      const admin = isNagarAdmin();
       let shakha = document.getElementById('uniformShakhaFilter').value;
-      if (!isNagar) shakha = currentUser.shakha;
+      if (!admin) shakha = currentUser.shakha;
 
       const tbody = document.getElementById('uniformTbody');
       tbody.innerHTML = "";
 
-      const shakhaStudents = appData.students.filter(s => (s.Shakha || "").trim() === shakha.trim());
-      const canEdit = [1, 2, 6, 3, 4].includes(currentUser.authority) && (isNagar || shakha.trim() === currentUser.shakha.trim());
+      const shakhaStudents = appData.students.filter(s => String(s.Shakha || "").trim() === shakha.trim());
 
       shakhaStudents.forEach(st => {
         const u = appData.uniforms.find(x => String(x.ID) === String(st.ID)) || {};
@@ -1809,22 +2129,20 @@
         tr.className = "hover:bg-orange-50/30";
         tr.innerHTML = `
           <td class="p-2.5 font-semibold text-stone-800">${st.SecondaryName || st['First Name']}</td>
-          <td class="p-2.5 text-center"><input type="checkbox" id="u-topi-${st.ID}" ${u.Topi ? 'checked' : ''} ${!canEdit ? 'disabled' : ''}></td>
-          <td class="p-2.5 text-center"><input type="checkbox" id="u-belt-${st.ID}" ${u.Belt ? 'checked' : ''} ${!canEdit ? 'disabled' : ''}></td>
-          <td class="p-2.5 text-center"><input type="checkbox" id="u-shoes-${st.ID}" ${u.Shoes ? 'checked' : ''} ${!canEdit ? 'disabled' : ''}></td>
-          <td class="p-2.5 text-center"><input type="checkbox" id="u-sox-${st.ID}" ${u.Sox ? 'checked' : ''} ${!canEdit ? 'disabled' : ''}></td>
-          <td class="p-2.5 text-center"><input type="checkbox" id="u-shirt-${st.ID}" ${u.Shirt ? 'checked' : ''} ${!canEdit ? 'disabled' : ''}></td>
-          <td class="p-2.5 text-center"><input type="checkbox" id="u-pant-${st.ID}" ${u.Pant ? 'checked' : ''} ${!canEdit ? 'disabled' : ''}></td>
-          <td class="p-2.5 text-center"><input type="checkbox" id="u-dand-${st.ID}" ${u.Dand ? 'checked' : ''} ${!canEdit ? 'disabled' : ''}></td>
+          <td class="p-2.5 text-center"><input type="checkbox" id="u-topi-${st.ID}" ${u.Topi ? 'checked' : ''}></td>
+          <td class="p-2.5 text-center"><input type="checkbox" id="u-belt-${st.ID}" ${u.Belt ? 'checked' : ''}></td>
+          <td class="p-2.5 text-center"><input type="checkbox" id="u-shoes-${st.ID}" ${u.Shoes ? 'checked' : ''}></td>
+          <td class="p-2.5 text-center"><input type="checkbox" id="u-sox-${st.ID}" ${u.Sox ? 'checked' : ''}></td>
+          <td class="p-2.5 text-center"><input type="checkbox" id="u-shirt-${st.ID}" ${u.Shirt ? 'checked' : ''}></td>
+          <td class="p-2.5 text-center"><input type="checkbox" id="u-pant-${st.ID}" ${u.Pant ? 'checked' : ''}></td>
+          <td class="p-2.5 text-center"><input type="checkbox" id="u-dand-${st.ID}" ${u.Dand ? 'checked' : ''}></td>
           <td class="p-2.5 text-center font-bold ${isComplete ? 'text-emerald-600' : 'text-stone-400'}">
             ${isComplete ? '<i class="fa-solid fa-circle-check text-emerald-500"></i> पूर्ण' : '<i class="fa-regular fa-circle"></i> अपूर्ण'}
           </td>
           <td class="p-2.5 text-center">
-            ${canEdit ? `
-              <button onclick="saveStudentUniform(${st.ID}, '${shakha}')" class="bg-saffron-100 hover:bg-saffron-200 text-saffron-800 text-xs px-2.5 py-1 rounded font-semibold transition">
-                सेव
-              </button>
-            ` : '<span class="text-stone-400 text-xs">-</span>'}
+            <button onclick="saveStudentUniform(${st.ID}, '${shakha}')" class="bg-saffron-100 hover:bg-saffron-200 text-saffron-800 text-xs px-2.5 py-1 rounded font-semibold transition">
+              सेव
+            </button>
           </td>
         `;
         tbody.appendChild(tr);
@@ -1865,106 +2183,26 @@
     }
 
     // ==========================================
-    // 6. COURSE MANAGEMENT & MAIL
-    // ==========================================
-    function renderCourseTable() {
-      const tbody = document.getElementById('courseTbody');
-      tbody.innerHTML = "";
-      const isNagarLead = isNagarAuthority();
-      document.getElementById('addShakhaContainer').style.display = isNagarLead ? "block" : "none";
-
-      appData.courses.forEach(c => {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td class="p-3 font-bold text-stone-800">${c.Shakha}</td>
-          <td class="p-3 text-stone-600 text-xs">${c.Description || "जोधपुर नगर शाखा"}</td>
-          <td class="p-3 text-stone-400 text-xs">${c.Image || "-"}</td>
-          <td class="p-3 text-center">
-            ${isNagarLead ? `
-              <button onclick="removeShakha('${c.Shakha}')" class="text-rose-600 hover:text-rose-800 text-xs font-bold px-2 py-1 bg-rose-50 rounded">
-                <i class="fa-solid fa-trash"></i> हटाएं
-              </button>
-            ` : '<span class="text-stone-400 text-xs">सुरक्षित</span>'}
-          </td>
-        `;
-        tbody.appendChild(tr);
-      });
-    }
-
-    async function submitAddShakha() {
-      if (!isNagarAuthority()) {
-        alert("केवल नगर कार्यवाह (3) और नगर सह कार्यवाह (4) ही शाखा जोड़ सकते हैं।");
-        return;
-      }
-      const shakhaName = document.getElementById('newShakhaName').value.trim();
-      const shakhaDesc = document.getElementById('newShakhaDesc').value.trim();
-
-      const res = await fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          action: "manageCourse",
-          operation: "add",
-          shakhaData: { shakha: shakhaName, description: shakhaDesc },
-          authorId: currentUser.id
-        })
-      });
-      const resp = await res.json();
-      if (resp.success) {
-        showNotice(resp.message, "success");
-        document.getElementById('newShakhaName').value = "";
-        document.getElementById('newShakhaDesc').value = "";
-        loadDataFromBackend(true);
-      }
-    }
-
-    async function removeShakha(shakhaName) {
-      if (!confirm(`क्या आप सचमुच शाखा "${shakhaName}" को हटाना चाहते हैं?`)) return;
-      const res = await fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          action: "manageCourse",
-          operation: "remove",
-          shakhaData: { shakha: shakhaName },
-          authorId: currentUser.id
-        })
-      });
-      const resp = await res.json();
-      if (resp.success) {
-        showNotice(resp.message, "success");
-        loadDataFromBackend(true);
-      }
-    }
-
-    async function triggerManualMail() {
-      if (!confirm("क्या आप अभी 9:30 AM का दैनिक उपस्थिति प्रतिवेदन संबंधित अधिकारियों को भेजना चाहते हैं?")) return;
-      showNotice("प्रतिवेदन ईमेल भेजा जा रहा है...", "info");
-      try {
-        const res = await fetch(`${API_URL}?action=triggerMailManual&_t=${Date.now()}`);
-        const data = await res.json();
-        if (data.success) {
-          showNotice("ईमेल सफलतापूर्वक सभी अधिकारियों को भेजा गया!", "success");
-        }
-      } catch (err) {
-        showNotice("अनुरोध विफल: " + err.message, "error");
-      }
-    }
-
-    // ==========================================
-    // 7. TAB & MODAL HELPERS
+    // 9. TAB & NOTICE HELPERS
     // ==========================================
     function switchTab(tabId) {
-      const tabs = ['attendance', 'analytics', 'directory', 'samay', 'routine', 'uniform', 'courses'];
+      const tabs = ['attendance', 'analytics', 'directory', 'samay', 'routine', 'uniform', 'authorities', 'courses'];
       tabs.forEach(t => {
-        document.getElementById(`section-${t}`).classList.add('hidden');
-        document.getElementById(`tab-${t}`).classList.remove('tab-active');
+        const sec = document.getElementById(`section-${t}`);
+        const tabBtn = document.getElementById(`tab-${t}`);
+        if (sec) sec.classList.add('hidden');
+        if (tabBtn) tabBtn.classList.remove('tab-active');
       });
-      document.getElementById(`section-${tabId}`).classList.remove('hidden');
-      document.getElementById(`tab-${tabId}`).classList.add('tab-active');
+
+      const activeSec = document.getElementById(`section-${tabId}`);
+      const activeBtn = document.getElementById(`tab-${tabId}`);
+      if (activeSec) activeSec.classList.remove('hidden');
+      if (activeBtn) activeBtn.classList.add('tab-active');
 
       if (tabId === 'analytics') renderAnalyticsDashboard();
       if (tabId === 'samay') renderSamaySarini();
+      if (tabId === 'authorities') renderAuthorityTable();
+      if (tabId === 'courses') renderCourseTable();
     }
 
     function showNotice(msg, type) {
@@ -1975,33 +2213,12 @@
         'bg-orange-50 text-saffron-800 border-orange-200'
       }`;
       b.innerHTML = `<span><i class="fa-solid fa-circle-info mr-2"></i> ${msg}</span>
-                     <button onclick="hideNotice()" class="font-bold text-lg leading-none">&times;</button>`;
+                     <button onclick="hideNotice()" class="font-bold text-lg leading-none">×</button>`;
       b.classList.remove('hidden');
     }
 
     function hideNotice() {
       document.getElementById('noticeBanner').classList.add('hidden');
-    }
-
-    function openLoginModal() { document.getElementById('loginModal').classList.remove('hidden'); }
-    function closeLoginModal() { document.getElementById('loginModal').classList.add('hidden'); }
-
-    function applyUserSelection() {
-      const selectedId = parseInt(document.getElementById('userSelector').value, 10);
-      const student = appData.students.find(s => parseInt(s.ID, 10) === selectedId);
-      if (student) {
-        currentUser = {
-          id: student.ID,
-          name: `${student['First Name']} ${student['Last Name']}`,
-          secondaryName: student.SecondaryName || student['First Name'],
-          shakha: String(student.Shakha || "").trim(),
-          authority: parseInt(student.Responcibility, 10),
-          email: student.Email
-        };
-        setupUI();
-        closeLoginModal();
-        showNotice(`सक्रिय दायित्व: "${currentUser.secondaryName}" (${getRoleName(currentUser.authority)})`, "success");
-      }
     }
   </script>
 </body>
