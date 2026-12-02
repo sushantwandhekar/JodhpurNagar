@@ -1,7 +1,7 @@
 // =========================================================================
 // CONFIGURATION: Deployed Google Apps Script Web App URL
 // =========================================================================
-const API_URL = "https://script.google.com/macros/s/AKfycbzWuFpX56td3SUPN8BhfmWUlfF9FMdqCT6aP9Wv6gMBRpySHsbUqc_O9bqdd7mrbo7NRQ/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbyqaYLw8XFC-9VgxHOrYboil4yROwF2H9aucOyojs8oJqoL1xJlAedGxOP31TLZt7JShA/exec";
 
 const OFFLINE_QUEUE_KEY = "rss_jodhpur_offline_attendance_v1";
 
