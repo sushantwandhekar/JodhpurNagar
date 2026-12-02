@@ -60,11 +60,13 @@ function triggerPwaInstall() {
 }
 
 function openPwaInstallHelp() {
-  document.getElementById('pwaHelpModal').classList.remove('hidden');
+  const modal = document.getElementById('pwaHelpModal');
+  if (modal) modal.classList.remove('hidden');
 }
 
 function closePwaInstallHelp() {
-  document.getElementById('pwaHelpModal').classList.add('hidden');
+  const modal = document.getElementById('pwaHelpModal');
+  if (modal) modal.classList.add('hidden');
 }
 
 // ==========================================
@@ -134,6 +136,7 @@ function initAttendanceDatePicker() {
 function togglePinVisibility() {
   const input = document.getElementById('loginPin');
   const icon = document.getElementById('pinEyeIcon');
+  if (!input || !icon) return;
   if (input.type === 'password') {
     input.type = 'text';
     icon.className = 'fa-solid fa-eye-slash';
@@ -369,8 +372,7 @@ function openBirthdayModal() {
       const callName = st.SecondaryName || st['First Name'];
       const phoneDigits = String(st.Phone || "").replace(/\D/g, "");
       const waPhone = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
-      const wishMsg = encodeURIComponent(`🚩 नमस्ते ${callName} जी,
-राष्ट्रीय स्वयंसेवक संघ, जोधपुर नगर परिवार की ओर से आपको जन्मदिवस की हार्दिक शुभकामनाएँ! ईश्वर आपको उत्तम स्वास्थ्य, दीर्घायु एवं राष्ट्र सेवा की ऊर्जा प्रदान करें। 🎂🙏`);
+      const wishMsg = encodeURIComponent(`🚩 नमस्ते ${callName} जी,\nराष्ट्रीय स्वयंसेवक संघ, जोधपुर नगर परिवार की ओर से आपको जन्मदिवस की हार्दिक शुभकामनाएँ! ईश्वर आपको उत्तम स्वास्थ्य, दीर्घायु एवं राष्ट्र सेवा की ऊर्जा प्रदान करें। 🎂🙏`);
 
       const row = document.createElement('div');
       row.className = "py-3 flex flex-wrap items-center justify-between gap-2";
@@ -543,7 +545,6 @@ function renderAttendanceList() {
   const tbody = document.getElementById('attendanceTbody');
   tbody.innerHTML = "";
 
-  // Match logs for the selected Shakha AND selected Date (supports backdated view/edit)
   const markedEmails = new Set(
     (appData.attendanceLogs || [])
       .filter(a => String(a.Shakha || "").trim() === selectedShakha.trim() && normalizeClientDate(a.Date) === selectedDate)
@@ -615,7 +616,6 @@ document.addEventListener('change', (e) => {
   if (e.target.classList.contains('att-checkbox')) updateCounter();
 });
 
-// Offline Queue Helpers
 function getOfflineQueue() {
   try {
     return JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || "[]");
@@ -710,7 +710,6 @@ async function submitAttendance() {
     authorId: currentUser.id
   };
 
-  // Save locally if offline
   if (!navigator.onLine) {
     const q = getOfflineQueue().filter(x => !(x.shakha === shakha && x.targetDate === targetDate));
     q.push(payload);
@@ -735,7 +734,6 @@ async function submitAttendance() {
       showNotice("त्रुटि: " + resp.error, "error");
     }
   } catch (err) {
-    // Fallback to offline queue on network failure
     const q = getOfflineQueue().filter(x => !(x.shakha === shakha && x.targetDate === targetDate));
     q.push(payload);
     saveOfflineQueue(q);
@@ -743,7 +741,6 @@ async function submitAttendance() {
   }
 }
 
-// One-Tap WhatsApp Share for Attendance
 function shareAttendanceOnWhatsApp() {
   const shakha = document.getElementById('attendanceShakhaSelect').value || currentUser.shakha;
   const targetDate = document.getElementById('attendanceDateInput').value || getTodayIsoIST();
@@ -758,16 +755,10 @@ function shareAttendanceOnWhatsApp() {
     else absentNames.push(cb.dataset.name);
   });
 
-  const text = `🚩 *राष्ट्रीय स्वयंसेवक संघ - जोधपुर नगर*
-` +
-    `*शाखा:* ${shakha} | *दिनांक:* ${displayDate}
-` +
-    `📊 *कुल संख्या:* ${allBoxes.length} | ✅ *उपस्थित:* ${presentNames.length} | ❌ *अनुपस्थित:* ${absentNames.length}
-
-` +
-    `*उपस्थित स्वयंसेवक:* ${presentNames.length > 0 ? presentNames.join(", ") : "कोई नहीं"}
-
-` +
+  const text = `🚩 *राष्ट्रीय स्वयंसेवक संघ - जोधपुर नगर*\n` +
+    `*शाखा:* ${shakha} | *दिनांक:* ${displayDate}\n` +
+    `📊 *कुल संख्या:* ${allBoxes.length} | ✅ *उपस्थित:* ${presentNames.length} | ❌ *अनुपस्थित:* ${absentNames.length}\n\n` +
+    `*उपस्थित स्वयंसेवक:* ${presentNames.length > 0 ? presentNames.join(", ") : "कोई नहीं"}\n\n` +
     `*अनुपस्थित स्वयंसेवक:* ${absentNames.length > 0 ? absentNames.join(", ") : "कोई नहीं"}`;
 
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
@@ -1015,20 +1006,13 @@ function shareEventOnWhatsApp(eventId) {
   if (!ev) return;
 
   const scopeLabel = (ev.TargetShakhas === "ALL" || ev.Scope === "NAGAR") ? "समस्त जोधपुर नगर" : `${ev.TargetShakhas} शाखा`;
-  let msg = `🚩 *राष्ट्रीय स्वयंसेवक संघ - जोधपुर नगर*
-` +
-    `*कार्यक्रम:* ${ev.Title} (${scopeLabel})
-` +
-    `📅 *दिनांक:* ${formatDisplayDate(ev.EventDate)} | ⏰ *समय:* ${ev.EventTime || "07:00"}
-` +
-    `📍 *स्थान:* ${ev.Address || "-"}
-`;
+  let msg = `🚩 *राष्ट्रीय स्वयंसेवक संघ - जोधपुर नगर*\n` +
+    `*कार्यक्रम:* ${ev.Title} (${scopeLabel})\n` +
+    `📅 *दिनांक:* ${formatDisplayDate(ev.EventDate)} | ⏰ *समय:* ${ev.EventTime || "07:00"}\n` +
+    `📍 *स्थान:* ${ev.Address || "-"}\n`;
 
-  if (ev.Description) msg += `
-📝 *विवरण:* ${ev.Description}
-`;
-  if (ev.FlyerUrl) msg += `
-🖼️ *पोस्टर देखें:* ${ev.FlyerUrl}`;
+  if (ev.Description) msg += `\n📝 *विवरण:* ${ev.Description}\n`;
+  if (ev.FlyerUrl) msg += `\n🖼️ *पोस्टर देखें:* ${ev.FlyerUrl}`;
 
   window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
 }
@@ -1609,7 +1593,6 @@ function renderGatnayakSampark() {
   if (!container) return;
 
   const logs = appData.attendanceLogs || [];
-  // Group recorded Shakha dates per Shakha
   const shakhaDatesMap = {};
   logs.forEach(l => {
     const s = String(l.Shakha || "").trim();
@@ -1619,7 +1602,6 @@ function renderGatnayakSampark() {
     shakhaDatesMap[s].add(d);
   });
 
-  // Sort unique dates descending per Shakha
   const sortedDatesByShakha = {};
   Object.keys(shakhaDatesMap).forEach(s => {
     sortedDatesByShakha[s] = Array.from(shakhaDatesMap[s]).sort().reverse();
@@ -1657,7 +1639,6 @@ function renderGatnayakSampark() {
     return;
   }
 
-  // Group by Gatnayak ID
   const groups = {};
   absentees.forEach(item => {
     const gId = String(item.student.Gatnayak || "UNASSIGNED").trim() || "UNASSIGNED";
@@ -1678,8 +1659,7 @@ function renderGatnayakSampark() {
       const callName = student.SecondaryName || student['First Name'];
       const phoneDigits = String(student.Phone || "").replace(/\D/g, "");
       const waPhone = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
-      const msg = encodeURIComponent(`🚩 नमस्ते ${callName} जी,
-आप विगत ${missedDays} दिनों से ${student.Shakha} शाखा में नहीं आ पाए हैं। आशा है आप सकुशल होंगे। कल प्रातः शाखा में अवश्य पधारें।`);
+      const msg = encodeURIComponent(`🚩 नमस्ते ${callName} जी,\nआप विगत ${missedDays} दिनों से ${student.Shakha} शाखा में नहीं आ पाए हैं। आशा है आप सकुशल होंगे। कल प्रातः शाखा में अवश्य पधारें।`);
 
       rowsHtml += `
         <div class="p-3 flex flex-wrap items-center justify-between gap-2 hover:bg-orange-50/40">
@@ -2102,8 +2082,7 @@ function downloadBaithakCsvReport() {
   const totalSessions = new Set(logs.map(l => normalizeClientDate(l.Date))).size;
   const shakhaStudents = appData.students.filter(s => String(s.Shakha || "").trim() === selectedShakha.trim());
 
-  let csv = "﻿ID,Name,Shakha,Responsibility,Phone,Attended_Days_30D,Total_Shakha_Days,Regularity_Pct,Ganvesh_Complete
-";
+  let csv = "\uFEFFID,Name,Shakha,Responsibility,Phone,Attended_Days_30D,Total_Shakha_Days,Regularity_Pct,Ganvesh_Complete\n";
   shakhaStudents.forEach(st => {
     const email = String(st.Email || "").trim().toLowerCase();
     const attended = new Set(logs.filter(l => String(l.Email || "").trim().toLowerCase() === email).map(l => normalizeClientDate(l.Date))).size;
@@ -2112,8 +2091,7 @@ function downloadBaithakCsvReport() {
     const hasUniform = (u && (u.Status === true || u.Status === "TRUE")) ? "Yes" : "No";
     const fullName = `${st['First Name']} ${st['Last Name'] || ""}`.trim().replace(/,/g, " ");
 
-    csv += `${st.ID},"${fullName}","${st.Shakha}","${getRoleName(st.Responcibility)}",${st.Phone || ""},${attended},${totalSessions},${pct}%,${hasUniform}
-`;
+    csv += `${st.ID},"${fullName}","${st.Shakha}","${getRoleName(st.Responcibility)}",${st.Phone || ""},${attended},${totalSessions},${pct}%,${hasUniform}\n`;
   });
 
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
