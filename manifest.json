@@ -1,0 +1,18 @@
+{
+  "name": "RSS जोधपुर नगर - शाखा प्रबंधन",
+  "short_name": "RSS जोधपुर",
+  "description": "राष्ट्रीय स्वयंसेवक संघ, जोधपुर नगर - दैनिक शाखा उपस्थिति, कार्यक्रम एवं प्रबंधन ऐप",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#fffcf7",
+  "theme_color": "#ea580c",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

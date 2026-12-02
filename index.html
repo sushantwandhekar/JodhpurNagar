@@ -1,0 +1,1317 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#ea580c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="RSS जोधपुर">
+  <title>RSS जोधपुर नगर - शाखा उपस्थिति एवं कार्यक्रम प्रबंधन</title>
+  
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon.svg">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="style.css">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            saffron: {
+              50: '#fff7ed', 100: '#ffedd5', 200: '#fed7aa', 300: '#fdba74',
+              400: '#fb923c', 500: '#f97316', 600: '#ea580c', 700: '#c2410c',
+              800: '#9a3412', 900: '#7c2d12'
+            }
+          },
+          fontFamily: { sans: ['Mukta', 'sans-serif'] }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="min-h-screen text-stone-800 flex flex-col">
+
+  <!-- ======================================================== -->
+  <!-- LOGIN GATE SCREEN (MOBILE NUMBER + 4-DIGIT PIN) -->
+  <!-- ======================================================== -->
+  <div id="loginGateScreen" class="min-h-screen flex items-center justify-center p-4 bhagwa-gradient">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border-t-8 border-amber-500">
+      <div class="text-center mb-6">
+        <div class="w-16 h-16 bg-orange-100 text-saffron-700 rounded-full flex items-center justify-center text-3xl mx-auto mb-3 shadow-inner">
+          🚩
+        </div>
+        <h1 class="text-2xl font-bold text-stone-800">राष्ट्रीय स्वयंसेवक संघ</h1>
+        <p class="text-sm font-semibold text-saffron-700">जोधपुर नगर - शाखा उपस्थिति प्रणाली</p>
+        <p class="text-xs text-stone-500 mt-1">केवल अधिकृत दायित्वधारी कार्यकर्ताओं हेतु</p>
+      </div>
+
+      <div id="loginErrorBanner" class="hidden mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+      </div>
+
+      <form onsubmit="event.preventDefault(); handleLoginSubmit();" class="space-y-4 text-sm">
+        <div>
+          <label class="block font-bold text-stone-700 mb-1">यूज़र आईडी (पंजीकृत मोबाइल नंबर) *</label>
+          <div class="relative">
+            <i class="fa-solid fa-phone absolute left-3 top-3 text-stone-400"></i>
+            <input type="tel" id="loginUserId" required placeholder="अपना 10 अंकों का मोबाइल नंबर लिखें" class="w-full pl-9 pr-3 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-saffron-500 focus:border-saffron-500">
+          </div>
+        </div>
+
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="block font-bold text-stone-700">4-अंकीय पिन (4-Digit PIN) *</label>
+            <span class="text-[11px] text-stone-500">डिफ़ॉल्ट PIN: <strong>5555</strong></span>
+          </div>
+          <div class="relative">
+            <i class="fa-solid fa-key absolute left-3 top-3 text-stone-400"></i>
+            <input type="password" id="loginPin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="4 अंकों का PIN दर्ज करें (उदा. 5555)" class="w-full pl-9 pr-10 py-2.5 border border-stone-300 rounded-lg tracking-widest font-bold focus:ring-2 focus:ring-saffron-500 focus:border-saffron-500">
+            <button type="button" onclick="togglePinVisibility()" class="absolute right-3 top-2.5 text-stone-400 hover:text-stone-700">
+              <i id="pinEyeIcon" class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" id="loginSubmitBtn" class="w-full bg-saffron-600 hover:bg-saffron-700 text-white font-bold py-3 rounded-lg shadow-md transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-right-to-bracket"></i> <span>प्रवेश करें (Login)</span>
+        </button>
+      </form>
+
+      <!-- Free PWA Install Hint on Login Screen -->
+      <div class="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between text-xs text-stone-500">
+        <span><i class="fa-solid fa-mobile-screen-button text-saffron-600 mr-1"></i> मोबाइल ऐप के रूप में उपयोग करें (निःशुल्क)</span>
+        <button type="button" onclick="openPwaInstallHelp()" class="text-saffron-700 font-bold underline">कैसे इंस्टॉल करें?</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- AUTHENTICATED APPLICATION SHELL -->
+  <!-- ======================================================== -->
+  <div id="authenticatedApp" class="hidden min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bhagwa-gradient text-white shadow-lg sticky top-0 z-50">
+      <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center space-x-2.5">
+          <span class="text-2xl sm:text-3xl text-amber-200">🚩</span>
+          <div>
+            <h1 class="font-bold text-lg sm:text-2xl tracking-wide leading-tight">राष्ट्रीय स्वयंसेवक संघ</h1>
+            <p class="text-[11px] sm:text-xs text-orange-100">जोधपुर नगर - शाखा एवं कार्यक्रम प्रबंधन</p>
+          </div>
+        </div>
+        
+        <div class="flex items-center space-x-1.5 sm:space-x-2.5">
+          <!-- Birthday Popup Trigger Button (Visible if birthdays today) -->
+          <button id="headerBirthdayBtn" onclick="openBirthdayModal()" class="hidden bg-amber-300 hover:bg-amber-200 text-stone-900 px-2.5 py-1.5 rounded-lg text-xs font-bold shadow flex items-center gap-1 animate-bounce">
+            <span>🎂</span> <span class="hidden md:inline">आज के जन्मदिन</span> <span id="headerBirthdayCount" class="bg-red-700 text-white px-1.5 rounded-full text-[10px]">0</span>
+          </button>
+
+          <!-- Install Mobile App Button -->
+          <button id="installPwaBtn" onclick="triggerPwaInstall()" class="bg-white/20 hover:bg-white/30 text-white border border-white/30 px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition" title="मोबाइल होम स्क्रीन पर ऐप जोड़ें">
+            <i class="fa-solid fa-download"></i> <span class="hidden lg:inline">मोबाइल ऐप</span>
+          </button>
+
+          <!-- Self PIN Change Button -->
+          <button onclick="openChangeOwnPinModal()" class="bg-amber-100 hover:bg-white text-saffron-900 px-2.5 py-1.5 rounded-lg text-xs font-bold shadow flex items-center gap-1 transition" title="अपना 4-अंकीय PIN बदलें">
+            <i class="fa-solid fa-key"></i> <span class="hidden sm:inline">PIN बदलें</span>
+          </button>
+
+          <!-- User Info -->
+          <div class="text-right hidden sm:block">
+            <p id="currentUserName" class="text-sm font-bold leading-tight">--</p>
+            <p id="currentUserRole" class="text-[11px] text-amber-200 font-semibold">--</p>
+          </div>
+
+          <!-- Logout -->
+          <button onclick="logoutUser()" class="bg-stone-900/40 hover:bg-stone-900/70 text-white border border-orange-300/40 px-2.5 py-1.5 rounded-lg text-xs font-semibold shadow flex items-center gap-1 transition">
+            <i class="fa-solid fa-power-off"></i> <span class="hidden md:inline">लॉगआउट</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Offline Queue & Connection Status Bar -->
+    <div id="offlineStatusBar" class="hidden bg-amber-100 border-b border-amber-300 text-amber-950 px-4 py-2 text-xs font-semibold">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <span id="offlineStatusText">
+          <i class="fa-solid fa-wifi text-amber-700 mr-1"></i> ऑफ़लाइन मोड सक्रिय
+        </span>
+        <button id="syncOfflineQueueBtn" onclick="syncOfflineQueueNow()" class="hidden bg-saffron-600 hover:bg-saffron-700 text-white px-3 py-1 rounded text-xs font-bold shadow">
+          <i class="fa-solid fa-cloud-arrow-up mr-1"></i> लंबित उपस्थिति सिंक करें (<span id="offlineQueueCount">0</span>)
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="bg-white border-b border-orange-200 sticky top-[58px] sm:top-[64px] z-40 shadow-sm overflow-x-auto">
+      <div class="max-w-7xl mx-auto px-2 flex space-x-1 sm:space-x-2 whitespace-nowrap text-sm font-semibold text-stone-600">
+        <button onclick="switchTab('attendance')" id="tab-attendance" class="px-3 sm:px-4 py-3 tab-active flex items-center gap-2 rounded-t-lg">
+          <i class="fa-solid fa-clipboard-user"></i> दैनिक उपस्थिति
+        </button>
+        <button onclick="switchTab('events')" id="tab-events" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
+          <i class="fa-solid fa-calendar-days text-saffron-600"></i> कार्यक्रम व कैलेंडर
+        </button>
+        <button onclick="switchTab('analytics')" id="tab-analytics" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
+          <i class="fa-solid fa-chart-line text-saffron-600"></i> उपस्थिति सांख्यिकी
+        </button>
+        <button onclick="switchTab('directory')" id="tab-directory" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
+          <i class="fa-solid fa-users"></i> स्वयंसेवक व संपर्क
+        </button>
+        <button onclick="switchTab('samay')" id="tab-samay" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
+          <i class="fa-solid fa-clock"></i> समय सारिणी
+        </button>
+        <button onclick="switchTab('routine')" id="tab-routine" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
+          <i class="fa-solid fa-list-check"></i> दैनिक गतिविधि
+        </button>
+        <button onclick="switchTab('uniform')" id="tab-uniform" class="px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg">
+          <i class="fa-solid fa-shirt"></i> गणवेश स्थिति
+        </button>
+        <button onclick="switchTab('authorities')" id="tab-authorities" class="hidden px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg text-red-800">
+          <i class="fa-solid fa-user-shield"></i> अधिकार व PIN प्रबंधन
+        </button>
+        <button onclick="switchTab('courses')" id="tab-courses" class="hidden px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg text-red-800">
+          <i class="fa-solid fa-place-of-worship"></i> शाखा प्रबंधन
+        </button>
+      </div>
+    </nav>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-3 sm:px-4 py-5 flex-grow w-full">
+      <div id="noticeBanner" class="hidden mb-4 p-3 rounded-lg text-sm border flex items-center justify-between shadow-sm"></div>
+
+      <!-- ======================================================== -->
+      <!-- 1. ATTENDANCE TAB (WITH BACKDATED PICKER + WHATSAPP SHARE) -->
+      <!-- ======================================================== -->
+      <section id="section-attendance" class="space-y-4">
+        <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-wrap gap-3 items-center justify-between">
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+              <label class="font-bold text-stone-700 text-sm">शाखा:</label>
+              <select id="attendanceShakhaSelect" onchange="renderAttendanceList()" class="border border-orange-300 rounded-lg px-3 py-1.5 bg-orange-50 font-semibold text-saffron-900 text-sm focus:ring-2 focus:ring-saffron-500">
+              </select>
+            </div>
+
+            <!-- Backdated Attendance Date Picker -->
+            <div class="flex items-center gap-2">
+              <label class="font-bold text-stone-700 text-sm">दिनांक:</label>
+              <input type="date" id="attendanceDateInput" onchange="renderAttendanceList()" class="border border-orange-300 rounded-lg px-2.5 py-1.5 bg-orange-50 font-semibold text-saffron-900 text-xs sm:text-sm focus:ring-2 focus:ring-saffron-500">
+            </div>
+          </div>
+
+          <div class="relative flex-1 min-w-[170px] max-w-xs">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-stone-400 text-xs"></i>
+            <input type="text" id="studentSearchInput" oninput="renderAttendanceList()" placeholder="नाम या फोन से खोजें..." class="w-full pl-8 pr-3 py-1.5 border border-stone-200 rounded-lg text-xs bg-stone-50 focus:bg-white focus:ring-2 focus:ring-saffron-500">
+          </div>
+
+          <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <button onclick="loadDataFromBackend(true)" title="ताज़ा डेटा लाएं" class="bg-stone-100 hover:bg-stone-200 text-stone-700 px-3 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1">
+              <i class="fa-solid fa-rotate"></i> रिफ्रेश
+            </button>
+            <button onclick="toggleAllAttendance(true)" class="text-xs bg-emerald-50 text-emerald-700 border border-emerald-300 px-3 py-1.5 rounded-lg hover:bg-emerald-100 font-bold transition">
+              <i class="fa-solid fa-check-double"></i> सभी उपस्थित
+            </button>
+            <button onclick="toggleAllAttendance(false)" class="text-xs bg-rose-50 text-rose-700 border border-rose-300 px-3 py-1.5 rounded-lg hover:bg-rose-100 font-bold transition">
+              <i class="fa-solid fa-xmark"></i> रीसेट
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-orange-100 card-shadow overflow-hidden">
+          <div class="p-4 bg-orange-50/60 border-b border-orange-100 flex flex-wrap justify-between items-center gap-2">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-users text-saffron-600 text-lg"></i>
+              <h2 class="font-bold text-stone-800 text-base">
+                स्वयंसेवक उपस्थिति (<span id="shakhaNameTitle">--</span> • <span id="selectedAttDateLabel" class="text-saffron-800">--</span>)
+              </h2>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-stone-500 hidden sm:inline">समय: <strong id="clockDisplay">--:--:--</strong></span>
+              <span id="attendanceCounter" class="text-xs bg-saffron-100 text-saffron-800 font-bold px-3 py-1 rounded-full border border-saffron-300 shadow-sm">
+                उपस्थिति: 0 / 0
+              </span>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-stone-50 text-stone-600 text-xs border-b uppercase">
+                <tr>
+                  <th class="p-3 text-center w-12">क्र.</th>
+                  <th class="p-3">स्वयंसेवक का नाम</th>
+                  <th class="p-3 hidden md:table-cell">दायित्व</th>
+                  <th class="p-3 hidden sm:table-cell">दूरभाष (Phone)</th>
+                  <th class="p-3 text-center w-28">उपस्थिति दर्ज</th>
+                </tr>
+              </thead>
+              <tbody id="attendanceTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+
+          <div class="p-4 bg-stone-50 border-t flex flex-col lg:flex-row justify-between items-center gap-3">
+            <p class="text-xs text-stone-500 italic">
+              <i class="fa-solid fa-shield-halved text-saffron-600 mr-1"></i> चयनित दिनांक की उपस्थिति पुनः सबमिट करने पर पुरानी एंट्री स्वतः अपडेट (Overwrite) हो जाएगी। ऑफ़लाइन होने पर भी सुरक्षित रहती है।
+            </p>
+            <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
+              <!-- One-Tap WhatsApp Share -->
+              <button onclick="shareAttendanceOnWhatsApp()" class="w-full sm:w-auto bg-green-600 hover:bg-green-700 text-white font-bold px-4 py-2.5 rounded-lg text-xs sm:text-sm shadow flex items-center justify-center gap-1.5 transition">
+                <i class="fa-brands fa-whatsapp text-base"></i> WhatsApp पर भेजें
+              </button>
+              <!-- Self-Report Email -->
+              <button id="selfReportMailBtn" onclick="sendMyOwnReportMail()" class="w-full sm:w-auto bg-amber-600 hover:bg-amber-700 text-white font-bold px-4 py-2.5 rounded-lg text-xs sm:text-sm shadow flex items-center justify-center gap-1.5 transition">
+                <i class="fa-solid fa-paper-plane"></i> स्व-प्रतिवेदन ईमेल
+              </button>
+              <!-- Save / Overwrite -->
+              <button onclick="submitAttendance()" class="w-full sm:w-auto bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-6 py-2.5 rounded-lg text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 transition active:scale-95">
+                <i class="fa-solid fa-cloud-arrow-up"></i> उपस्थिति सुरक्षित करें
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- 2. EVENTS & YEARLY CALENDAR TAB -->
+      <!-- ======================================================== -->
+      <section id="section-events" class="hidden space-y-5">
+        <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200 text-xs sm:text-sm font-bold">
+            <button onclick="switchEventSubView('flyers')" id="subtab-flyers" class="px-4 py-2 rounded-lg bg-saffron-600 text-white shadow-sm transition flex items-center gap-1.5">
+              <i class="fa-solid fa-bullhorn"></i> कार्यक्रम व पोस्टर
+            </button>
+            <button onclick="switchEventSubView('calendar')" id="subtab-calendar" class="px-4 py-2 rounded-lg text-stone-600 hover:text-stone-900 transition flex items-center gap-1.5">
+              <i class="fa-solid fa-calendar-days"></i> वार्षिक कैलेंडर
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnCreateEventFlyer" onclick="openEventModal('EVENT_POST')" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-4 py-2 rounded-lg text-xs sm:text-sm shadow flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-image"></i> नया कार्यक्रम / पोस्टर जोड़ें
+            </button>
+            <button id="btnCreateYearlyEvent" onclick="openEventModal('YEARLY_CALENDAR')" class="hidden bg-red-800 hover:bg-red-900 text-white font-bold px-4 py-2 rounded-lg text-xs sm:text-sm shadow flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-calendar-plus"></i> वार्षिक कैलेंडर जोड़ें (Admin)
+            </button>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW A: EVENT FLYERS -->
+        <div id="eventSubView-flyers" class="space-y-4">
+          <div class="bg-orange-50/80 border border-orange-200 rounded-xl p-3.5 text-xs text-saffron-900 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <i class="fa-solid fa-bell text-saffron-600 mr-1.5"></i>
+              <strong>स्वचालित ईमेल व WhatsApp सूचना:</strong> कार्यक्रम से <strong>12 घंटे पूर्व</strong> लक्षित स्वयंसेवकों को CC में एक संयुक्त ईमेल भेजा जाता है, साथ ही आप एक क्लिक में WhatsApp पर भी पोस्टर साझा कर सकते हैं।
+            </span>
+            <select id="eventShakhaFilter" onchange="renderEventsFeed()" class="border border-orange-300 rounded-lg px-2.5 py-1 text-xs font-bold bg-white">
+              <option value="ALL">सभी कार्यक्रम</option>
+            </select>
+          </div>
+
+          <div id="eventsFlyerGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          </div>
+        </div>
+
+        <!-- SUB-VIEW B: YEARLY EVENT CALENDAR -->
+        <div id="eventSubView-calendar" class="hidden space-y-4">
+          <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow">
+            <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
+              <div>
+                <h2 class="text-lg font-bold text-stone-800 flex items-center gap-2">
+                  <i class="fa-solid fa-calendar-check text-saffron-600"></i> वार्षिक उत्सव एवं कार्यक्रम कैलेंडर
+                </h2>
+                <p class="text-xs text-stone-500">
+                  * वार्षिक कैलेंडर में संशोधन केवल नगर कार्यवाह (3) एवं नगर सह कार्यवाह (4) द्वारा ही किया जा सकता है।
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="text-xs font-bold text-stone-600">वर्ष चुनें:</label>
+                <select id="calendarYearSelect" onchange="renderYearlyCalendar()" class="border border-orange-300 rounded-lg px-3 py-1.5 text-sm font-bold bg-orange-50 text-saffron-900">
+                  <option value="2026" selected>2026</option>
+                  <option value="2027">2027</option>
+                  <option value="2025">2025</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="yearlyCalendarGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-5">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- 3. ANALYTICS & BAITHAK REPORTING TAB -->
+      <!-- ======================================================== -->
+      <section id="section-analytics" class="hidden space-y-5">
+        <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-stone-800 flex items-center gap-2">
+              <i class="fa-solid fa-chart-pie text-saffron-600"></i> उपस्थिति सांख्यिकी एवं बैठक प्रतिवेदन
+            </h2>
+            <p class="text-xs text-stone-500" id="analyticsSubtitle">--</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200 text-xs font-bold">
+              <button onclick="changeAnalyticsTimeframe('today')" id="btn-time-today" class="px-3.5 py-1.5 rounded-lg bg-saffron-600 text-white shadow-sm transition">
+                आज
+              </button>
+              <button onclick="changeAnalyticsTimeframe('week')" id="btn-time-week" class="px-3.5 py-1.5 rounded-lg text-stone-600 hover:text-stone-900 transition">
+                7 दिवस
+              </button>
+              <button onclick="changeAnalyticsTimeframe('month')" id="btn-time-month" class="px-3.5 py-1.5 rounded-lg text-stone-600 hover:text-stone-900 transition">
+                30 दिवस
+              </button>
+            </div>
+            <button onclick="downloadBaithakCsvReport()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-file-csv"></i> बैठक रिपोर्ट (CSV)
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex items-center gap-3">
+            <div class="w-12 h-12 rounded-xl bg-orange-100 text-saffron-700 flex items-center justify-center text-xl">
+              <i class="fa-solid fa-building-columns"></i>
+            </div>
+            <div>
+              <p class="text-xs text-stone-500 font-semibold">निगरानी में शाखाएं</p>
+              <p id="kpiTotalShakhas" class="text-xl font-bold text-stone-800">--</p>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex items-center gap-3">
+            <div class="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-xl">
+              <i class="fa-solid fa-user-check"></i>
+            </div>
+            <div>
+              <p class="text-xs text-stone-500 font-semibold" id="kpiLabelTotalPresent">आज कुल उपस्थित</p>
+              <p id="kpiTotalAttendance" class="text-xl font-bold text-emerald-700">0</p>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex items-center gap-3">
+            <div class="w-12 h-12 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center text-xl">
+              <i class="fa-solid fa-calculator"></i>
+            </div>
+            <div>
+              <p class="text-xs text-stone-500 font-semibold">दैनिक औसत उपस्थिति</p>
+              <p id="kpiAvgAttendance" class="text-xl font-bold text-amber-800">0</p>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex items-center gap-3">
+            <div class="w-12 h-12 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center text-xl">
+              <i class="fa-solid fa-shirt"></i>
+            </div>
+            <div>
+              <p class="text-xs text-stone-500 font-semibold">पूर्ण गणवेश उपलब्धता</p>
+              <p id="kpiGanveshReady" class="text-xl font-bold text-purple-800">0%</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow">
+            <h3 id="chart1Title" class="text-sm font-bold text-stone-700 mb-3 flex items-center gap-2">
+              <i class="fa-solid fa-chart-column text-saffron-600"></i> उपस्थित स्वयंसेवकों की संख्या
+            </h3>
+            <div class="h-64 relative">
+              <canvas id="analyticsChart1"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow">
+            <h3 id="chart2Title" class="text-sm font-bold text-stone-700 mb-3 flex items-center gap-2">
+              <i class="fa-solid fa-arrow-trend-up text-saffron-600"></i> दैनिक उपस्थिति गतिशीलता (Trend)
+            </h3>
+            <div class="h-64 relative">
+              <canvas id="analyticsChart2"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Shakha Summary & Ganvesh Readiness Table -->
+        <div class="bg-white rounded-xl border border-orange-100 card-shadow overflow-hidden">
+          <div class="p-4 bg-orange-50/60 border-b border-orange-100 flex justify-between items-center">
+            <h3 class="font-bold text-stone-800 text-sm flex items-center gap-2">
+              <i class="fa-solid fa-table-list text-saffron-600"></i> शाखावार उपस्थिति एवं गणवेश स्थिति
+            </h3>
+            <span class="text-xs text-stone-500 font-semibold" id="tablePeriodLabel">वर्तमान अवधि</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-stone-50 text-stone-600 text-xs border-b">
+                <tr>
+                  <th class="p-3">शाखा</th>
+                  <th class="p-3 text-center">कुल नामांकित</th>
+                  <th class="p-3 text-center" id="colActiveDays">कार्य दिवस</th>
+                  <th class="p-3 text-center" id="colTotalCount">कुल उपस्थिति दर्ज</th>
+                  <th class="p-3 text-center bg-orange-50 font-bold text-saffron-900" id="colAvgCount">दैनिक औसत उपस्थिति</th>
+                  <th class="p-3 text-center">उपस्थिति दर (%)</th>
+                  <th class="p-3 text-center">पूर्ण गणवेश</th>
+                </tr>
+              </thead>
+              <tbody id="analyticsTableTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Individual Swayamsevak Regularity Table (30-Day Baithak Review) -->
+        <div class="bg-white rounded-xl border border-orange-100 card-shadow overflow-hidden">
+          <div class="p-4 bg-orange-50/60 border-b border-orange-100 flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 class="font-bold text-stone-800 text-sm flex items-center gap-2">
+                <i class="fa-solid fa-medal text-saffron-600"></i> व्यक्तिगत नियमितता सूची (विगत 30 दिवस बैठक समीक्षा)
+              </h3>
+              <p class="text-[11px] text-stone-500">शत-प्रतिशत (100%) अथवा सर्वाधिक नियमित स्वयंसेवक सबसे ऊपर प्रदर्शित हैं</p>
+            </div>
+            <select id="regularityShakhaFilter" onchange="renderIndividualRegularityTable()" class="border border-orange-300 rounded-lg px-2.5 py-1 text-xs font-bold bg-white">
+            </select>
+          </div>
+          <div class="overflow-x-auto max-h-96">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b sticky top-0">
+                <tr>
+                  <th class="p-2.5 text-center w-12">क्र.</th>
+                  <th class="p-2.5">स्वयंसेवक</th>
+                  <th class="p-2.5">शाखा</th>
+                  <th class="p-2.5 text-center">उपस्थित दिवस</th>
+                  <th class="p-2.5 text-center">नियमितता (%)</th>
+                  <th class="p-2.5 text-center">गणवेश</th>
+                </tr>
+              </thead>
+              <tbody id="regularityTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- 4. DIRECTORY & GATNAYAK SAMPARK TRACKER TAB -->
+      <!-- ======================================================== -->
+      <section id="section-directory" class="hidden space-y-4">
+        <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow space-y-4">
+          <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
+            <div class="flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200 text-xs sm:text-sm font-bold">
+              <button onclick="switchDirectorySubView('all')" id="dirSubBtn-all" class="px-3.5 py-1.5 rounded-lg bg-saffron-600 text-white shadow-sm transition">
+                <i class="fa-solid fa-address-book mr-1"></i> समस्त स्वयंसेवक सूची
+              </button>
+              <button onclick="switchDirectorySubView('sampark')" id="dirSubBtn-sampark" class="px-3.5 py-1.5 rounded-lg text-stone-600 hover:text-stone-900 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-user-clock text-rose-600"></i> गटनायक अनुपस्थिति संपर्क (3+ दिन)
+                <span id="absenteeBadgeCount" class="bg-rose-600 text-white text-[10px] px-1.5 py-0.2 rounded-full">0</span>
+              </button>
+            </div>
+            
+            <button onclick="openEnrollNewModal()" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold text-xs px-3.5 py-2 rounded-lg shadow transition flex items-center gap-1.5">
+              <i class="fa-solid fa-user-plus"></i> नया स्वयंसेवक जोड़ें
+            </button>
+          </div>
+
+          <p class="text-xs text-stone-500" id="directoryScopeDesc">--</p>
+
+          <!-- Sub-View 1: Full Student Directory -->
+          <div id="dirSubView-all" class="space-y-4">
+            <div class="flex flex-wrap gap-3 items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-stone-600">शाखा:</span>
+                <select id="dirShakhaFilter" onchange="renderDirectoryTable()" class="border border-orange-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-orange-50/50">
+                </select>
+              </div>
+
+              <div class="relative w-full sm:w-64">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-stone-400 text-xs"></i>
+                <input type="text" id="dirSearchInput" oninput="renderDirectoryTable()" placeholder="नाम, फोन, दायित्व खोजें..." class="w-full pl-8 pr-3 py-1.5 border rounded-lg text-xs bg-stone-50 focus:bg-white focus:ring-2 focus:ring-saffron-500">
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs sm:text-sm">
+                <thead class="bg-stone-50 text-stone-600 font-bold border-b">
+                  <tr>
+                    <th class="p-2.5 text-center">ID</th>
+                    <th class="p-2.5">नाम</th>
+                    <th class="p-2.5">शाखा</th>
+                    <th class="p-2.5">दायित्व</th>
+                    <th class="p-2.5">गटनायक</th>
+                    <th class="p-2.5">दूरभाष</th>
+                    <th class="p-2.5 text-center">क्रिया</th>
+                  </tr>
+                </thead>
+                <tbody id="directoryTbody" class="divide-y divide-stone-100">
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Sub-View 2: Gatnayak 3+ Consecutive Absences Sampark Tracker -->
+          <div id="dirSubView-sampark" class="hidden space-y-4">
+            <div class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-900">
+              <i class="fa-solid fa-triangle-exclamation mr-1.5 text-rose-600"></i>
+              <strong>संपर्क सूची (3+ निरंतर अनुपस्थिति):</strong> नीचे वे स्वयंसेवक दर्शाए गए हैं जो शाखा के विगत 3 या अधिक सत्रों से लगातार अनुपस्थित हैं, ताकि संबंधित <strong>गटनायक</strong> उनसे सीधा संपर्क कर सकें।
+            </div>
+            <div id="gatnayakSamparkContainer" class="space-y-4">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- 5. SAMAY SARINI TAB -->
+      <!-- ======================================================== -->
+      <section id="section-samay" class="hidden space-y-4">
+        <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
+          <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-800">समय सारिणी (साप्ताहिक योजना)</h2>
+              <p class="text-xs text-stone-500">शाखा कार्यवाह (1) एवं मुख्यशिक्षक (2) अपनी शाखा की समय सारिणी संपादित कर सकते हैं।</p>
+            </div>
+            <select id="samayShakhaFilter" onchange="renderSamaySarini()" class="border border-orange-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-orange-50">
+            </select>
+          </div>
+
+          <div class="overflow-x-auto mt-4">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b">
+                <tr>
+                  <th class="p-3 w-28">वार (Day)</th>
+                  <th class="p-3">शाखा</th>
+                  <th class="p-3">कार्यक्रम (Karyakram)</th>
+                  <th class="p-3">प्रभारी कार्यकर्ता</th>
+                  <th class="p-3 text-center w-24">क्रिया</th>
+                </tr>
+              </thead>
+              <tbody id="samayTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- 6. DAILY ROUTINE TAB -->
+      <!-- ======================================================== -->
+      <section id="section-routine" class="hidden space-y-4">
+        <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
+          <div class="border-b pb-4 mb-4 flex items-center justify-between">
+            <div>
+              <h2 class="text-lg font-bold text-stone-800">शाखा दैनिक कार्यक्रम / कार्य विवरण</h2>
+              <p class="text-xs text-stone-500">दैनिक उपस्थिति के उपरांत संपन्न हुई गतिविधियों पर निशान लगाएं</p>
+            </div>
+            <span class="text-xs bg-orange-100 text-saffron-800 font-bold px-3 py-1 rounded-full">Daily Routine</span>
+          </div>
+
+          <form id="routineForm" onsubmit="event.preventDefault(); submitDailyRoutine();" class="space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="vyayam" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">व्यायाम योग</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="surya" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">सूर्यनमस्कार</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="dand" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">दंड प्रहार</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="samata" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">सामूहिक समता</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="khel" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">खेळ</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="amrit" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">अमृतवचन</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="subhashit" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">सुभाषित</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="geet" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">गीत</span>
+              </label>
+              <label class="flex items-center space-x-3 p-3 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-orange-50 cursor-pointer transition">
+                <input type="checkbox" id="charcha" class="w-5 h-5 text-saffron-600 rounded focus:ring-saffron-500">
+                <span class="font-semibold text-stone-800 text-sm">चर्चा</span>
+              </label>
+            </div>
+
+            <div>
+              <label class="block text-sm font-bold text-stone-700 mb-1">अन्य विशेष विवरण / बैठक / प्रवास टिप्पणी:</label>
+              <textarea id="anyaNotes" rows="3" placeholder="उदा. शाखा बैठक, आज के बौद्धिक / वक्ता का नाम, प्रवास पर आए अधिकारी या विशेष सूचना..." class="w-full border border-stone-300 rounded-lg p-3 text-sm focus:ring-2 focus:ring-saffron-500"></textarea>
+            </div>
+
+            <div class="flex justify-end">
+              <button type="submit" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-6 py-2.5 rounded-lg text-sm shadow flex items-center gap-2 transition">
+                <i class="fa-solid fa-floppy-disk"></i> दैनिक विवरण सुरक्षित करें
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- 7. UNIFORM TAB -->
+      <!-- ======================================================== -->
+      <section id="section-uniform" class="hidden space-y-4">
+        <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
+          <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-800">संघ गणवेश स्थिति (Uniform Tracker)</h2>
+              <p class="text-xs text-stone-500">टोपी, बेल्ट, जूते, मोज़े, शर्ट, पैंट एवं दंड की उपलब्धता</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="uniformShakhaFilter" onchange="renderUniformTable()" class="border border-orange-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-orange-50">
+              </select>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto mt-4">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b">
+                <tr>
+                  <th class="p-2.5">नाम</th>
+                  <th class="p-2.5 text-center">टोपी</th>
+                  <th class="p-2.5 text-center">बेल्ट</th>
+                  <th class="p-2.5 text-center">जूते</th>
+                  <th class="p-2.5 text-center">मोज़े</th>
+                  <th class="p-2.5 text-center">शर्ट</th>
+                  <th class="p-2.5 text-center">पैंट</th>
+                  <th class="p-2.5 text-center">दंड</th>
+                  <th class="p-2.5 text-center">स्थिति</th>
+                  <th class="p-2.5 text-center">क्रिया</th>
+                </tr>
+              </thead>
+              <tbody id="uniformTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- 8. AUTHORITY, PIN & AUDIT LOG MANAGEMENT TAB (ADMIN 3 & 4 ONLY) -->
+      <!-- ======================================================== -->
+      <section id="section-authorities" class="hidden space-y-5">
+        <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
+          <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-800 flex items-center gap-2">
+                <i class="fa-solid fa-user-shield text-red-700"></i> जोधपुर नगर - दायित्व एवं 4-अंकीय PIN प्रबंधन
+              </h2>
+              <p class="text-xs text-stone-500">केवल नगर कार्यवाह (3) और नगर सह कार्यवाह (4) किसी भी कार्यकर्ता का दायित्व या 4-अंकीय PIN बदल सकते हैं।</p>
+            </div>
+            <span class="text-xs bg-red-100 text-red-800 font-bold px-3 py-1 rounded-full">
+              प्रशासक अधिकार (Admin Only)
+            </span>
+          </div>
+
+          <div class="mt-4 flex flex-wrap gap-3 items-center justify-between">
+            <select id="authShakhaFilter" onchange="renderAuthorityTable()" class="border border-orange-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-orange-50/50">
+              <option value="ALL">समस्त जोधपुर नगर</option>
+            </select>
+            <input type="text" id="authSearchInput" oninput="renderAuthorityTable()" placeholder="नाम या मोबाइल नंबर खोजें..." class="border rounded-lg px-3 py-1.5 text-xs w-full sm:w-64">
+          </div>
+
+          <div class="overflow-x-auto mt-4">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b">
+                <tr>
+                  <th class="p-2.5 text-center">ID</th>
+                  <th class="p-2.5">स्वयंसेवक का नाम</th>
+                  <th class="p-2.5">शाखा</th>
+                  <th class="p-2.5">मोबाइल (Login ID)</th>
+                  <th class="p-2.5">वर्तमान दायित्व</th>
+                  <th class="p-2.5 text-center">दायित्व बदलें</th>
+                  <th class="p-2.5 text-center">4-अंकीय PIN (Admin)</th>
+                </tr>
+              </thead>
+              <tbody id="authorityTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Activity Audit Log Viewer (Admin 3 & 4 Only) -->
+        <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
+          <div class="flex items-center justify-between pb-3 border-b">
+            <div>
+              <h3 class="font-bold text-base text-stone-800 flex items-center gap-2">
+                <i class="fa-solid fa-clock-rotate-left text-saffron-600"></i> हालिया गतिविधि ऑडिट लॉग (Activity Audit Log)
+              </h3>
+              <p class="text-xs text-stone-500">उपस्थिति, PIN, दायित्व और डेटा परिवर्तनों का पारदर्शी विवरण</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto mt-3 max-h-80">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b sticky top-0">
+                <tr>
+                  <th class="p-2">समय (Timestamp)</th>
+                  <th class="p-2">कार्यकर्ता</th>
+                  <th class="p-2">क्रिया (Action)</th>
+                  <th class="p-2">लक्ष्य (Target)</th>
+                  <th class="p-2">विवरण</th>
+                </tr>
+              </thead>
+              <tbody id="auditLogTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- 9. SHAKHA MANAGEMENT TAB (ADMIN 3 & 4 ONLY) -->
+      <!-- ======================================================== -->
+      <section id="section-courses" class="hidden space-y-4">
+        <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
+          <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-stone-800">जोधपुर नगर - शाखा प्रबंधन (Add / Rename / Delete)</h2>
+              <p class="text-xs text-stone-500">शाखा जोड़ना, नाम बदलना अथवा हटाना केवल नगर कार्यवाह (3) और नगर सह कार्यवाह (4) के अधिकार में है</p>
+            </div>
+            <span class="text-xs bg-red-100 text-red-800 font-bold px-3 py-1 rounded-full flex items-center gap-1">
+              <i class="fa-solid fa-shield"></i> केवल दायित्व 3 एवं 4
+            </span>
+          </div>
+
+          <div class="my-4 p-4 bg-orange-50/70 rounded-xl border border-orange-200">
+            <h3 class="font-bold text-sm text-saffron-900 mb-3 flex items-center gap-2">
+              <i class="fa-solid fa-circle-plus"></i> नई शाखा जोड़ें
+            </h3>
+            <form onsubmit="event.preventDefault(); submitAddShakha();" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input type="text" id="newShakhaName" required placeholder="शाखा का नाम (उदा. केशव शाखा)" class="border rounded-lg p-2 text-sm bg-white">
+              <input type="text" id="newShakhaDesc" placeholder="विवरण / स्थान" class="border rounded-lg p-2 text-sm bg-white">
+              <button type="submit" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-4 py-2 rounded-lg text-sm transition">
+                शाखा जोड़ें
+              </button>
+            </form>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b">
+                <tr>
+                  <th class="p-3">शाखा नाम</th>
+                  <th class="p-3">विवरण</th>
+                  <th class="p-3 text-center">क्रिया (नाम बदलें / हटाएं)</th>
+                </tr>
+              </thead>
+              <tbody id="courseTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-stone-900 text-stone-400 text-xs py-4 border-t border-stone-800 mt-auto">
+      <div class="max-w-7xl mx-auto px-4 flex flex-wrap items-center justify-between gap-3">
+        <p>© राष्ट्रीय स्वयंसेवक संघ, जोधपुर नगर | संयुक्त नगर प्रतिवेदन: प्रतिदिन प्रातः 9:00 बजे के पश्चात (दायित्व 3 व 4 हेतु)</p>
+        <div id="adminCombinedMailFooter" class="hidden flex items-center gap-3">
+          <button onclick="triggerCombinedNagarMail()" class="bg-stone-800 hover:bg-stone-700 text-amber-300 border border-stone-700 px-3 py-1.5 rounded text-xs transition flex items-center gap-1.5 font-bold">
+            <i class="fa-solid fa-envelope-circle-check"></i> संयुक्त नगर प्रतिवेदन अभी भेजें (3 व 4 हेतु)
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- MODALS -->
+  <!-- ======================================================== -->
+
+  <!-- 1. IN-APP BIRTHDAY CELEBRATION POPUP MODAL (NO EMAIL SENT) -->
+  <div id="birthdayPopupModal" class="hidden fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl border-t-8 border-amber-500">
+      <div class="birthday-banner-bg p-5 text-center border-b border-orange-200 relative">
+        <button onclick="closeBirthdayModal()" class="absolute top-3 right-3 text-stone-500 hover:text-stone-800 text-xl font-bold">&times;</button>
+        <div class="text-4xl mb-2">🎂 🚩 🎉</div>
+        <h3 class="text-xl font-bold text-saffron-900">आज के जन्मदिवस शुभकामनाएँ</h3>
+        <p class="text-xs text-stone-600 mt-0.5">जन्मदिन के पावन अवसर पर स्वयंसेवक बंधुओं को मंगलकामनाएँ प्रेषित करें</p>
+      </div>
+
+      <div id="birthdayListContainer" class="p-4 max-h-80 overflow-y-auto divide-y divide-orange-100">
+        <!-- Populated dynamically when DOB matches today -->
+      </div>
+
+      <div class="p-3 bg-stone-50 border-t flex justify-end">
+        <button onclick="closeBirthdayModal()" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-5 py-2 rounded-lg text-xs shadow">
+          बंद करें
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. SELF 4-DIGIT PIN CHANGE MODAL (ALL LOGGED-IN USERS) -->
+  <div id="changeOwnPinModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border-t-4 border-saffron-600">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-bold text-base text-stone-800 flex items-center gap-2">
+          <i class="fa-solid fa-key text-saffron-600"></i> अपना 4-अंकीय PIN बदलें
+        </h3>
+        <button onclick="closeChangeOwnPinModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+      </div>
+
+      <p class="text-xs text-stone-500 mb-3">सुरक्षा हेतु अपना नया 4-अंकीय गुप्त PIN सेट करें।</p>
+
+      <form onsubmit="event.preventDefault(); submitChangeOwnPin();" class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1">वर्तमान 4-अंकीय PIN *</label>
+          <input type="password" id="oldOwnPin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="उदा. 5555" class="w-full border rounded-lg p-2.5 text-center tracking-widest font-bold">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1">नया 4-अंकीय PIN *</label>
+          <input type="password" id="newOwnPin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="नया 4 अंकों का PIN" class="w-full border rounded-lg p-2.5 text-center tracking-widest font-bold">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1">नया PIN पुनः लिखें *</label>
+          <input type="password" id="confirmOwnPin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="पुनः 4 अंकों का PIN" class="w-full border rounded-lg p-2.5 text-center tracking-widest font-bold">
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="closeChangeOwnPinModal()" class="px-3 py-1.5 border rounded-lg text-stone-600 text-xs font-bold hover:bg-stone-50">
+            रद्द करें
+          </button>
+          <button type="submit" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-4 py-1.5 rounded-lg text-xs shadow transition">
+            PIN सुरक्षित करें
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 3. PWA MOBILE APP INSTALL HELP MODAL -->
+  <div id="pwaHelpModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-t-4 border-saffron-600">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-bold text-base text-stone-800 flex items-center gap-2">
+          <i class="fa-solid fa-mobile-screen-button text-saffron-600"></i> मोबाइल ऐप इंस्टॉल कैसे करें (100% निःशुल्क)
+        </h3>
+        <button onclick="closePwaInstallHelp()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+      </div>
+
+      <div class="space-y-3 text-xs text-stone-700">
+        <p class="bg-emerald-50 border border-emerald-200 text-emerald-800 p-2.5 rounded-lg font-semibold">
+          यह ऐप पूरी तरह निःशुल्क है और सीधे आपके फ़ोन की होम स्क्रीन पर ऐप आइकन के रूप में जुड़ जाता है।
+        </p>
+        <div class="p-3 bg-stone-50 rounded-lg border space-y-1">
+          <p class="font-bold text-stone-900"><i class="fa-brands fa-android text-emerald-600 mr-1"></i> Android (Chrome ब्राउज़र):</p>
+          <p>1. ऊपर दाईं ओर <strong>तीन बिंदुओं (⋮)</strong> पर टैप करें।</p>
+          <p>2. <strong>"Add to Home screen"</strong> या <strong>"Install app"</strong> चुनें।</p>
+        </div>
+        <div class="p-3 bg-stone-50 rounded-lg border space-y-1">
+          <p class="font-bold text-stone-900"><i class="fa-brands fa-apple text-stone-800 mr-1"></i> iPhone (Safari ब्राउज़र):</p>
+          <p>1. नीचे <strong>Share (□↑)</strong> बटन पर टैप करें।</p>
+          <p>2. <strong>"Add to Home Screen"</strong> चुनें और <strong>Add</strong> दबाएं।</p>
+        </div>
+      </div>
+
+      <div class="mt-4 flex justify-end">
+        <button onclick="closePwaInstallHelp()" class="bg-saffron-600 text-white font-bold px-4 py-1.5 rounded-lg text-xs">ठीक है</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. CREATE / EDIT EVENT & FLYER MODAL -->
+  <div id="eventFormModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border-t-4 border-saffron-600 my-auto">
+      <div class="flex justify-between items-center mb-3">
+        <h3 id="eventModalTitle" class="font-bold text-lg text-stone-800 flex items-center gap-2">
+          <i class="fa-solid fa-calendar-plus text-saffron-600"></i> नया कार्यक्रम / पोस्टर जोड़ें
+        </h3>
+        <button onclick="closeEventModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+      </div>
+
+      <form id="eventModalForm" onsubmit="event.preventDefault(); submitEventForm();" class="space-y-3 text-xs sm:text-sm">
+        <input type="hidden" id="evId">
+        <input type="hidden" id="evCategory" value="EVENT_POST">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-stone-700 mb-1">कार्यक्रम / उत्सव का नाम *</label>
+            <input type="text" id="evTitle" required placeholder="उदा. विजयदशमी उत्सव / शाखा वार्षिकोत्सव" class="w-full border rounded-lg p-2">
+          </div>
+
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">दिनांक (Date) *</label>
+            <input type="date" id="evDate" required class="w-full border rounded-lg p-2">
+          </div>
+
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">समय (Time) * <span class="text-[11px] font-normal text-stone-500">(12 घंटे पूर्व ईमेल हेतु)</span></label>
+            <input type="time" id="evTime" required value="07:00" class="w-full border rounded-lg p-2">
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-stone-700 mb-1">कार्यक्रम स्थल / पता (Address) *</label>
+          <input type="text" id="evAddress" required placeholder="उदा. संघ कार्यालय / शाखा मैदान, जोधपुर" class="w-full border rounded-lg p-2">
+        </div>
+
+        <div class="p-3 bg-orange-50/70 rounded-xl border border-orange-200 space-y-2">
+          <label class="block font-bold text-saffron-900 text-xs">लक्षित समूह (Target Shakha / Nagar) *</label>
+          
+          <div id="evAdminScopeControls" class="hidden space-y-2">
+            <div class="flex flex-wrap gap-4 text-xs font-semibold">
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" name="evScopeRadio" value="NAGAR" checked onchange="toggleEventShakhaCheckboxes()">
+                <span>समस्त जोधपुर नगर (सभी शाखाओं के स्वयंसेवकों को CC मेल)</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" name="evScopeRadio" value="SHAKHA" onchange="toggleEventShakhaCheckboxes()">
+                <span>चयनित शाखा / शाखाएं चुनें</span>
+              </label>
+            </div>
+            <div id="evShakhaCheckboxList" class="hidden grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-orange-200/70">
+            </div>
+          </div>
+
+          <div id="evSubAdminScopeDisplay" class="hidden text-xs font-bold text-stone-700">
+            <i class="fa-solid fa-lock text-saffron-600 mr-1"></i> केवल आपकी शाखा: <span id="evLockedShakhaName" class="text-saffron-800">--</span>
+          </div>
+        </div>
+
+        <div id="evFlyerUploadBox" class="p-3 bg-stone-50 rounded-xl border border-stone-200 space-y-2">
+          <label class="block font-bold text-stone-700 text-xs">
+            <i class="fa-solid fa-camera text-saffron-600 mr-1"></i> कार्यक्रम पोस्टर / फोटो अपलोड करें (फ़ोन गैलरी से सीधे चुनें)
+          </label>
+          <input type="file" id="evFlyerFile" accept="image/*" onchange="handleFlyerFileSelect(event)" class="w-full text-xs text-stone-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-saffron-100 file:text-saffron-800 hover:file:bg-saffron-200">
+          <input type="hidden" id="evExistingFlyerUrl">
+          
+          <div id="evFlyerPreviewWrap" class="hidden relative mt-2 inline-block">
+            <img id="evFlyerPreviewImg" src="" alt="Flyer Preview" class="max-h-40 rounded-lg border shadow-sm">
+            <button type="button" onclick="clearSelectedFlyer()" class="absolute -top-2 -right-2 bg-red-600 text-white w-6 h-6 rounded-full text-xs font-bold shadow">&times;</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-stone-700 mb-1">कार्यक्रम विवरण / गणवेश सूचना (Description)</label>
+          <textarea id="evDescription" rows="3" placeholder="कार्यक्रम की रूपरेखा, गणवेश सूचना, मुख्य वक्ता या विशेष निर्देश..." class="w-full border rounded-lg p-2"></textarea>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <label class="flex items-center gap-2 text-xs font-bold text-emerald-800 cursor-pointer">
+            <input type="checkbox" id="evSendNow" class="w-4 h-4 accent-emerald-600">
+            <span>अभी तुरंत ईमेल सूचना भेजें (सभी चयनित स्वयंसेवकों को CC में)</span>
+          </label>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="closeEventModal()" class="px-4 py-2 border rounded-lg text-stone-600 font-bold hover:bg-stone-50">
+            रद्द करें
+          </button>
+          <button type="submit" id="evSubmitBtn" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-6 py-2 rounded-lg shadow transition">
+            कार्यक्रम सुरक्षित करें
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Lightbox Modal -->
+  <div id="flyerLightboxModal" onclick="closeFlyerLightbox()" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+    <div class="max-w-3xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+      <div class="p-3 bg-stone-900 text-white flex justify-between items-center">
+        <span id="lightboxTitle" class="font-bold text-sm truncate">--</span>
+        <button onclick="closeFlyerLightbox()" class="text-stone-300 hover:text-white text-xl font-bold px-2">&times;</button>
+      </div>
+      <div class="p-2 bg-stone-100 flex justify-center max-h-[80vh] overflow-auto">
+        <img id="lightboxImg" src="" alt="Event Poster" class="max-w-full h-auto object-contain rounded">
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. EDIT STUDENT MODAL -->
+  <div id="studentEditModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border-t-4 border-saffron-600 my-auto">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-bold text-lg text-stone-800 flex items-center gap-2">
+          <i class="fa-solid fa-user-pen text-saffron-600"></i> स्वयंसेवक विवरण संपादन (Update)
+        </h3>
+        <button onclick="closeEditModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+      </div>
+
+      <form id="editStudentForm" onsubmit="event.preventDefault(); submitStudentEdit();" class="space-y-3 text-xs sm:text-sm">
+        <input type="hidden" id="editStudentId">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">प्रथम नाम *</label>
+            <input type="text" id="editFirstName" required class="w-full border rounded-lg p-2">
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">उपनाम *</label>
+            <input type="text" id="editLastName" required class="w-full border rounded-lg p-2">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">संक्षिप्त / पुकार का नाम</label>
+            <input type="text" id="editSecondaryName" class="w-full border rounded-lg p-2">
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">ईमेल *</label>
+            <input type="email" id="editEmail" required class="w-full border rounded-lg p-2">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">शाखा *</label>
+            <select id="editShakha" required class="w-full border rounded-lg p-2">
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">आयु *</label>
+            <input type="number" id="editAge" required min="5" max="110" class="w-full border rounded-lg p-2">
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">दूरभाष (Phone) *</label>
+            <input type="tel" id="editPhone" required class="w-full border rounded-lg p-2">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">जन्म तिथि (DOB)</label>
+            <input type="date" id="editDob" class="w-full border rounded-lg p-2">
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">दायित्व (केवल 3 व 4 द्वारा परिवर्तनीय)</label>
+            <select id="editRole" class="w-full border rounded-lg p-2">
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">गटनायक</label>
+            <select id="editGatnayak" class="w-full border rounded-lg p-2">
+              <option value="">कोई नहीं</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">चित्र / Headshot URL</label>
+            <input type="text" id="editHeadshot" class="w-full border rounded-lg p-2">
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-stone-700 mb-1">निवास स्थान / पता (Address)</label>
+          <textarea id="editAddress" rows="2" class="w-full border rounded-lg p-2"></textarea>
+        </div>
+
+        <div class="flex justify-between items-center pt-3 border-t">
+          <button type="button" onclick="deleteCurrentStudent()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-4 py-2 rounded-lg text-xs border border-rose-300 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-trash"></i> स्वयंसेवक हटाएं
+          </button>
+          
+          <div class="flex gap-2">
+            <button type="button" onclick="closeEditModal()" class="px-4 py-2 border rounded-lg text-stone-600 font-bold hover:bg-stone-50">
+              रद्द करें
+            </button>
+            <button type="submit" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-5 py-2 rounded-lg shadow transition">
+              विवरण अद्यतित करें (Update Details)
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 6. ADD STUDENT MODAL -->
+  <div id="studentAddModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border-t-4 border-emerald-600 my-auto">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-bold text-lg text-stone-800 flex items-center gap-2">
+          <i class="fa-solid fa-user-plus text-emerald-600"></i> नया स्वयंसेवक जोड़ें
+        </h3>
+        <button onclick="closeAddModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+      </div>
+
+      <form id="addStudentForm" onsubmit="event.preventDefault(); submitStudentAdd();" class="space-y-3 text-xs sm:text-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">प्रथम नाम *</label>
+            <input type="text" id="addFirstName" required class="w-full border rounded-lg p-2">
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">उपनाम *</label>
+            <input type="text" id="addLastName" required class="w-full border rounded-lg p-2">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">संक्षिप्त / पुकार का नाम</label>
+            <input type="text" id="addSecondaryName" class="w-full border rounded-lg p-2">
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">ईमेल *</label>
+            <input type="email" id="addEmail" required class="w-full border rounded-lg p-2">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">शाखा *</label>
+            <select id="addShakha" required class="w-full border rounded-lg p-2">
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">आयु *</label>
+            <input type="number" id="addAge" required min="5" max="110" class="w-full border rounded-lg p-2">
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">दूरभाष (Phone) *</label>
+            <input type="tel" id="addPhone" required class="w-full border rounded-lg p-2">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">जन्म तिथि (DOB)</label>
+            <input type="date" id="addDob" class="w-full border rounded-lg p-2">
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">दायित्व *</label>
+            <select id="addRole" required class="w-full border rounded-lg p-2">
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">गटनायक</label>
+            <select id="addGatnayak" class="w-full border rounded-lg p-2">
+              <option value="">कोई नहीं</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">चित्र / Headshot URL</label>
+            <input type="text" id="addHeadshot" class="w-full border rounded-lg p-2">
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-stone-700 mb-1">निवास स्थान / पता (Address)</label>
+          <textarea id="addAddress" rows="2" class="w-full border rounded-lg p-2"></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="closeAddModal()" class="px-4 py-2 border rounded-lg text-stone-600 font-bold hover:bg-stone-50">
+            रद्द करें
+          </button>
+          <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2 rounded-lg shadow transition">
+            नया स्वयंसेवक पंजीकृत करें
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 7. RENAME SHAKHA MODAL -->
+  <div id="renameShakhaModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-t-4 border-saffron-600">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-bold text-base text-stone-800 flex items-center gap-2">
+          <i class="fa-solid fa-pen-to-square text-saffron-600"></i> शाखा का नाम बदलें (Rename Shakha)
+        </h3>
+        <button onclick="closeRenameShakhaModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+      </div>
+
+      <p class="text-xs text-stone-500 mb-3">नाम बदलने पर सभी स्वयंसेवक, उपस्थिति लॉग, गणवेश एवं समय सारिणी स्वतः नई शाखा में अद्यतित हो जाएंगे।</p>
+
+      <form onsubmit="event.preventDefault(); submitRenameShakha();" class="space-y-3 text-sm">
+        <input type="hidden" id="renameOldShakha">
+
+        <div>
+          <label class="block text-xs font-bold text-stone-600 mb-1">वर्तमान शाखा नाम:</label>
+          <p id="renameOldShakhaDisplay" class="font-bold text-stone-800 bg-stone-100 p-2 rounded-lg">--</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1">नया शाखा नाम *</label>
+          <input type="text" id="renameNewShakha" required class="w-full border rounded-lg p-2 text-sm">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1">विवरण / स्थान</label>
+          <input type="text" id="renameNewDesc" class="w-full border rounded-lg p-2 text-sm">
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="closeRenameShakhaModal()" class="px-3 py-1.5 border rounded-lg text-stone-600 text-xs font-bold hover:bg-stone-50">
+            रद्द करें
+          </button>
+          <button type="submit" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-4 py-1.5 rounded-lg text-xs shadow transition">
+            नाम परिवर्तित करें
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 8. SAMAY SARINI EDIT MODAL -->
+  <div id="samayEditModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-t-4 border-saffron-600">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-bold text-base text-stone-800 flex items-center gap-2">
+          <i class="fa-solid fa-pen-to-square text-saffron-600"></i> समय सारिणी कार्यक्रम संपादन
+        </h3>
+        <button onclick="closeSamayEditModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+      </div>
+
+      <form onsubmit="event.preventDefault(); submitSamayEdit();" class="space-y-3 text-sm">
+        <input type="hidden" id="samayEditShakha">
+        <input type="hidden" id="samayEditDay">
+
+        <div>
+          <label class="block text-xs font-bold text-stone-600 mb-1">वार एवं शाखा:</label>
+          <p id="samayEditDisplay" class="font-bold text-saffron-900 bg-orange-50 p-2 rounded-lg border border-orange-200">--</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1">कार्यक्रम (Karyakram) *</label>
+          <input type="text" id="samayEditKaryakram" required class="w-full border rounded-lg p-2 text-sm">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1">प्रभारी कार्यकर्ता (Karyakarta) *</label>
+          <select id="samayEditKaryakarta" required class="w-full border rounded-lg p-2 text-sm bg-stone-50">
+          </select>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="closeSamayEditModal()" class="px-3 py-1.5 border rounded-lg text-stone-600 text-xs font-bold hover:bg-stone-50">
+            रद्द करें
+          </button>
+          <button type="submit" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-4 py-1.5 rounded-lg text-xs shadow transition">
+            कार्यक्रम सहेजें
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
