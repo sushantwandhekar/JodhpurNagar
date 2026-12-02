@@ -1,7 +1,7 @@
 // =========================================================================
 // CONFIGURATION: Deployed Google Apps Script Web App URL
 // =========================================================================
-const API_URL = "https://script.google.com/macros/s/AKfycbwl7SDh-ZIQlbwnon6fG8ZyYWb0hr5JiHCsGBXX453AihKzhbA1wuM7KPsCqQjo2eTXfA/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzWuFpX56td3SUPN8BhfmWUlfF9FMdqCT6aP9Wv6gMBRpySHsbUqc_O9bqdd7mrbo7NRQ/exec";
 
 let currentUser = null;
 let appData = {
