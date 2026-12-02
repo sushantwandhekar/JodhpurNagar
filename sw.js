@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rss-jodhpur-nagar-v2';
+const CACHE_NAME = 'rss-jodhpur-nagar-v3';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
