@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rss-jodhpur-nagar-v3';
+const CACHE_NAME = 'rss-jodhpur-nagar-v4';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -25,15 +25,24 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Always go to network for Google Apps Script API calls
-  if (event.request.url.includes('script.google.com')) {
+  if (event.request.method !== 'GET') {
     return;
   }
+
+  const reqUrl = event.request.url;
+
+  // Always go straight to network for Google Apps Script API and OpenStreetMap tiles
+  if (reqUrl.includes('script.google.com') || reqUrl.includes('tile.openstreetmap.org')) {
+    return;
+  }
+
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        if (response && response.status === 200 && response.type === 'basic') {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
         return response;
       })
       .catch(() => caches.match(event.request))
