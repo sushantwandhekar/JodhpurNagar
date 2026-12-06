@@ -1,4 +1,6 @@
-/* RSS Jodhpur Nagar - Custom Theme, PWA & Event Calendar Styles */
+/* =========================================================================
+   RSS Jodhpur Nagar - Custom Theme, PWA, Baithak & Jodhpur Map Styles
+   ========================================================================= */
 
 body {
   background-color: #fffcf7;
@@ -70,12 +72,45 @@ body {
   background: linear-gradient(135deg, #fff7ed 0%, #fef3c7 50%, #ffedd5 100%);
 }
 
-/* Smooth Scrollbars for Mobile Tab Bar */
-nav::-webkit-scrollbar {
-  height: 3px;
+/* Jodhpur Nagar Leaflet Map & Bhagwa Pin Styling */
+#jodhpurNagarMap,
+#pinPickerMapCanvas {
+  font-family: 'Mukta', sans-serif;
+  isolation: isolate;
 }
 
-nav::-webkit-scrollbar-thumb {
+#jodhpurNagarMap .leaflet-pane,
+#pinPickerMapCanvas .leaflet-pane {
+  z-index: 10;
+}
+
+#jodhpurNagarMap .leaflet-top,
+#jodhpurNagarMap .leaflet-bottom,
+#pinPickerMapCanvas .leaflet-top,
+#pinPickerMapCanvas .leaflet-bottom {
+  z-index: 20;
+}
+
+.custom-bhagwa-pin {
+  background: transparent;
+  border: none;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 0.75rem;
+  border: 1px solid #fed7aa;
+  box-shadow: 0 8px 20px rgba(154, 52, 18, 0.15);
+}
+
+/* Smooth Scrollbars for Mobile Tab Bar & Scrollable Tables */
+nav::-webkit-scrollbar,
+.overflow-x-auto::-webkit-scrollbar {
+  height: 4px;
+  width: 4px;
+}
+
+nav::-webkit-scrollbar-thumb,
+.overflow-x-auto::-webkit-scrollbar-thumb {
   background: #fdba74;
   border-radius: 4px;
 }
