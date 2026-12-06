@@ -1,9 +1,12 @@
 // =========================================================================
-// CONFIGURATION: Deployed Google Apps Script Web App URL
+// CONFIGURATION: Deployed Google Apps Script Web App URL (Phase 3)
 // =========================================================================
-const API_URL = "https://script.google.com/macros/s/AKfycbyqaYLw8XFC-9VgxHOrYboil4yROwF2H9aucOyojs8oJqoL1xJlAedGxOP31TLZt7JShA/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbwCUFwNIYyHikKKpWM5BN4NCpeDEZTUNDWDVu0OsjDg0w1TDPevu2Gv2uNc5VlFh02b4A/exec";
 
 const OFFLINE_QUEUE_KEY = "rss_jodhpur_offline_attendance_v1";
+const INACTIVITY_LIMIT_MS = 10 * 60 * 1000; // 10 minutes continuous inactivity/background limit
+const ADMIN_ROLE_IDS = [3, 4, 17];
+const BAITHAK_EXCLUDED_ROLES = [0, 5, 6, 7];
 
 let currentUser = null;
 let appData = {
@@ -16,6 +19,7 @@ let appData = {
   samaySarini: [],
   todayAttendance: [],
   attendanceLogs: [],
+  saptahikBaithak: [],
   events: [],
   auditLogs: []
 };
@@ -23,15 +27,49 @@ let appData = {
 let currentAnalyticsTimeframe = "today";
 let chart1Instance = null;
 let chart2Instance = null;
+let baithakChart1Instance = null;
+let baithakChart2Instance = null;
+
 let pendingFlyerBase64 = "";
 let pendingFlyerMimeType = "";
 let deferredInstallPrompt = null;
 let birthdayShownThisSession = false;
 
+// Battery Saver & Session Timers
+let clockIntervalId = null;
+let inactivityWatchdogId = null;
+let lastActivityTimestamp = Date.now();
+
+// Leaflet Map Instances
+let nagarMapInstance = null;
+let nagarMarkersLayer = null;
+let pinPickerMapInstance = null;
+let pinPickerMarker = null;
+
 const HINDI_MONTHS = [
   "जनवरी (January)", "फ़रवरी (February)", "मार्च (March)", "अप्रैल (April)",
   "मई (May)", "जून (June)", "जुलाई (July)", "अगस्त (August)",
   "सितंबर (September)", "अक्टूबर (October)", "नवंबर (November)", "दिसंबर (December)"
+];
+
+const PRASHIKSHAN_LABELS = {
+  "Prarambhik": "प्रारंभिक (Prarambhik)",
+  "Prathamik": "प्राथमिक (Prathamik)",
+  "Pratham": "प्रथम वर्ष (Pratham)",
+  "Dwitiya": "द्वितीय वर्ष (Dwitiya)",
+  "Tritiya": "तृतीय वर्ष (Tritiya)"
+};
+
+// Jodhpur Nagar Approximate Boundary Polygon (Shastri Nagar, Sardarpura, Ratanada, Paota, Jalori Gate, Pratap Nagar)
+const JODHPUR_NAGAR_CENTER = [26.2805, 73.0225];
+const JODHPUR_NAGAR_BOUNDARY = [
+  [26.3120, 72.9920],
+  [26.3155, 73.0380],
+  [26.2980, 73.0620],
+  [26.2650, 73.0580],
+  [26.2480, 73.0280],
+  [26.2540, 72.9880],
+  [26.2840, 72.9760]
 ];
 
 // ==========================================
@@ -70,13 +108,69 @@ function closePwaInstallHelp() {
 }
 
 // ==========================================
-// LIVE CLOCK & INITIALIZATION
+// BATTERY SAVER & 10-MINUTE AUTO-LOGOUT ENGINE
 // ==========================================
-setInterval(() => {
-  const clockEl = document.getElementById('clockDisplay');
-  if (clockEl) clockEl.textContent = new Date().toLocaleTimeString('hi-IN');
-}, 1000);
+function recordUserActivity() {
+  if (!document.hidden && currentUser) {
+    lastActivityTimestamp = Date.now();
+  }
+}
 
+['click', 'touchstart', 'keydown', 'scroll'].forEach(evtName => {
+  window.addEventListener(evtName, recordUserActivity, { passive: true });
+});
+
+function startActiveSessionTimers() {
+  stopActiveSessionTimers();
+  lastActivityTimestamp = Date.now();
+
+  clockIntervalId = setInterval(() => {
+    if (document.hidden) return;
+    const clockEl = document.getElementById('clockDisplay');
+    if (clockEl) clockEl.textContent = new Date().toLocaleTimeString('hi-IN');
+  }, 1000);
+
+  inactivityWatchdogId = setInterval(() => {
+    if (!currentUser) return;
+    if (Date.now() - lastActivityTimestamp >= INACTIVITY_LIMIT_MS) {
+      logoutUser(true);
+    }
+  }, 15000);
+}
+
+function stopActiveSessionTimers() {
+  if (clockIntervalId) {
+    clearInterval(clockIntervalId);
+    clockIntervalId = null;
+  }
+  if (inactivityWatchdogId) {
+    clearInterval(inactivityWatchdogId);
+    inactivityWatchdogId = null;
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!currentUser) return;
+  if (document.hidden) {
+    // Pause background timers immediately to prevent battery & screen-time drain
+    if (clockIntervalId) {
+      clearInterval(clockIntervalId);
+      clockIntervalId = null;
+    }
+  } else {
+    // App brought back to foreground: check if 10+ minutes passed while inactive/backgrounded
+    if (Date.now() - lastActivityTimestamp >= INACTIVITY_LIMIT_MS) {
+      logoutUser(true);
+    } else {
+      lastActivityTimestamp = Date.now();
+      startActiveSessionTimers();
+    }
+  }
+});
+
+// ==========================================
+// INITIALIZATION & DATE HELPERS
+// ==========================================
 window.addEventListener('online', () => {
   updateOfflineStatusBar();
   syncOfflineQueueNow();
@@ -88,13 +182,21 @@ window.addEventListener('offline', () => {
 
 window.addEventListener('DOMContentLoaded', () => {
   initAttendanceDatePicker();
+  initAnalyticsDateRange();
+  initBaithakDates();
   updateOfflineStatusBar();
 
   const savedSession = sessionStorage.getItem("rss_jodhpur_user");
   if (savedSession) {
     try {
-      currentUser = JSON.parse(savedSession);
-      if (currentUser && [1, 2, 3, 4].includes(parseInt(currentUser.authority, 10))) {
+      const parsed = JSON.parse(savedSession);
+      const savedTs = parseInt(sessionStorage.getItem("rss_jodhpur_last_active") || "0", 10);
+      if (savedTs && (Date.now() - savedTs >= INACTIVITY_LIMIT_MS)) {
+        logoutUser(true);
+        return;
+      }
+      if (parsed && hasAppAccess(parsed)) {
+        currentUser = parsed;
         enterAuthenticatedApp();
         return;
       }
@@ -113,6 +215,21 @@ function getTodayIsoIST() {
   return `${y}-${m}-${d}`;
 }
 
+function getPastIsoDate(daysAgo) {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function getLatestWednesdayIsoIST() {
+  const now = new Date();
+  const day = now.getDay(); // 0 = Sun, 3 = Wed
+  const diff = (day >= 3) ? (day - 3) : (day + 4);
+  const wed = new Date(now);
+  wed.setDate(now.getDate() - diff);
+  return `${wed.getFullYear()}-${String(wed.getMonth() + 1).padStart(2, '0')}-${String(wed.getDate()).padStart(2, '0')}`;
+}
+
 function initAttendanceDatePicker() {
   const dateInput = document.getElementById('attendanceDateInput');
   if (!dateInput) return;
@@ -121,12 +238,34 @@ function initAttendanceDatePicker() {
   dateInput.max = todayIso;
 
   if (currentUser && !isNagarAdmin()) {
-    const minD = new Date();
-    minD.setDate(minD.getDate() - 3);
-    const minIso = `${minD.getFullYear()}-${String(minD.getMonth() + 1).padStart(2, '0')}-${String(minD.getDate()).padStart(2, '0')}`;
-    dateInput.min = minIso;
+    dateInput.min = getPastIsoDate(3);
   } else {
     dateInput.removeAttribute('min');
+  }
+}
+
+function initAnalyticsDateRange() {
+  const fromEl = document.getElementById('analyticsFromDate');
+  const toEl = document.getElementById('analyticsToDate');
+  if (!fromEl || !toEl) return;
+  const todayIso = getTodayIsoIST();
+  fromEl.value = todayIso;
+  toEl.value = todayIso;
+  fromEl.max = todayIso;
+  toEl.max = todayIso;
+}
+
+function initBaithakDates() {
+  const bDate = document.getElementById('baithakDateInput');
+  if (bDate) {
+    bDate.value = getLatestWednesdayIsoIST();
+    bDate.max = getTodayIsoIST();
+  }
+  const bFrom = document.getElementById('baithakFromDate');
+  const bTo = document.getElementById('baithakToDate');
+  if (bFrom && bTo) {
+    bFrom.value = getPastIsoDate(30);
+    bTo.value = getTodayIsoIST();
   }
 }
 
@@ -147,6 +286,7 @@ function togglePinVisibility() {
 }
 
 function showLoginGate() {
+  stopActiveSessionTimers();
   document.getElementById('loginGateScreen').classList.remove('hidden');
   document.getElementById('authenticatedApp').classList.add('hidden');
 }
@@ -157,6 +297,7 @@ function enterAuthenticatedApp() {
   applyRolePermissionsUI();
   initAttendanceDatePicker();
   updateOfflineStatusBar();
+  startActiveSessionTimers();
   loadDataFromBackend(true);
 }
 
@@ -186,6 +327,7 @@ async function handleLoginSubmit() {
       currentUser = resp.user;
       birthdayShownThisSession = false;
       sessionStorage.setItem("rss_jodhpur_user", JSON.stringify(currentUser));
+      sessionStorage.setItem("rss_jodhpur_last_active", String(Date.now()));
       enterAuthenticatedApp();
     } else {
       errBanner.textContent = resp.error || "लॉगिन विफल हुआ।";
@@ -200,12 +342,28 @@ async function handleLoginSubmit() {
   }
 }
 
-function logoutUser() {
+function logoutUser(isAutoTimeout = false) {
+  stopActiveSessionTimers();
   sessionStorage.removeItem("rss_jodhpur_user");
+  sessionStorage.removeItem("rss_jodhpur_last_active");
   currentUser = null;
-  document.getElementById('loginUserId').value = "";
-  document.getElementById('loginPin').value = "";
+
+  const uidEl = document.getElementById('loginUserId');
+  const pinEl = document.getElementById('loginPin');
+  if (uidEl) uidEl.value = "";
+  if (pinEl) pinEl.value = "";
+
   showLoginGate();
+
+  const errBanner = document.getElementById('loginErrorBanner');
+  if (errBanner) {
+    if (isAutoTimeout) {
+      errBanner.textContent = "सुरक्षा एवं मोबाइल बैटरी बचत हेतु 10 मिनट की निष्क्रियता के कारण सत्र स्वतः समाप्त कर दिया गया है। कृपया पुनः लॉगिन करें।";
+      errBanner.classList.remove('hidden');
+    } else {
+      errBanner.classList.add('hidden');
+    }
+  }
 }
 
 function openChangeOwnPinModal() {
@@ -258,14 +416,34 @@ async function submitChangeOwnPin() {
 }
 
 function isNagarAdmin() {
-  return currentUser && [3, 4].includes(parseInt(currentUser.authority, 10));
+  if (!currentUser) return false;
+  return currentUser.isAdmin === true || ADMIN_ROLE_IDS.includes(parseInt(currentUser.authority, 10));
+}
+
+function hasAppAccess(user) {
+  if (!user) return false;
+  if (user.canAccessApp === true || user.isAdmin === true) return true;
+  const auth = parseInt(user.authority, 10);
+  const accessFlag = String(user.appAccess || "").trim().toUpperCase();
+  if (accessFlag === "BLOCKED") return false;
+  return [1, 2, 3, 4, 17].includes(auth) || accessFlag === "SUBADMIN";
 }
 
 function applyRolePermissionsUI() {
   const admin = isNagarAdmin();
   document.getElementById('currentUserName').textContent = currentUser.secondaryName || currentUser.name;
-  const badgeLabel = admin ? "प्रशासक (Admin)" : "शाखा उप-प्रशासक (Sub-Admin)";
+
+  let badgeLabel = "शाखा उप-प्रशासक (Sub-Admin)";
+  if (admin) {
+    badgeLabel = parseInt(currentUser.authority, 10) === 17 ? "मा. नगर संघचालक (Admin)" : "प्रशासक (Admin)";
+  } else if (currentUser.isDelegatedSubAdmin) {
+    badgeLabel = "अधिकृत उप-प्रशासक (Delegated)";
+  }
+
   document.getElementById('currentUserRole').textContent = `${badgeLabel} • ${currentUser.shakha || "नगर"}`;
+
+  const baithakTab = document.getElementById('tab-baithak');
+  if (baithakTab) baithakTab.classList.toggle('hidden', !admin);
 
   document.getElementById('tab-authorities').classList.toggle('hidden', !admin);
   document.getElementById('tab-courses').classList.toggle('hidden', !admin);
@@ -292,9 +470,12 @@ async function loadDataFromBackend(showLoading = false) {
       appData = data;
       if (!Array.isArray(appData.events)) appData.events = [];
       if (!Array.isArray(appData.auditLogs)) appData.auditLogs = [];
+      if (!Array.isArray(appData.saptahikBaithak)) appData.saptahikBaithak = [];
+
       if (data.currentUser) {
         currentUser = data.currentUser;
         sessionStorage.setItem("rss_jodhpur_user", JSON.stringify(currentUser));
+        sessionStorage.setItem("rss_jodhpur_last_active", String(Date.now()));
         applyRolePermissionsUI();
         initAttendanceDatePicker();
       }
@@ -413,16 +594,25 @@ function setupUI() {
   renderSamaySarini();
   renderUniformTable();
   if (isNagarAdmin()) {
+    renderBaithakAttendanceList();
+    renderBaithakAnalytics();
     renderAuthorityTable();
     renderAuditLogTable();
     renderCourseTable();
   }
   renderAnalyticsDashboard();
+  renderShakhaMapList();
 }
 
 function getRoleName(roleId) {
   const found = appData.authorities.find(a => parseInt(a.ID, 10) === parseInt(roleId, 10));
   return found ? found.Name : `दायित्व ${roleId}`;
+}
+
+function formatPrashikshanLabel(val) {
+  const key = String(val || "").trim();
+  if (!key) return "-";
+  return PRASHIKSHAN_LABELS[key] || key;
 }
 
 function populateDropdowns() {
@@ -520,7 +710,7 @@ function populateDropdowns() {
 }
 
 // ==========================================
-// 3. ATTENDANCE (BACKDATED PICKER + OFFLINE SYNC + WHATSAPP)
+// 3. DAILY SHAKHA ATTENDANCE
 // ==========================================
 function renderAttendanceList() {
   const selectedShakha = document.getElementById('attendanceShakhaSelect').value || currentUser.shakha;
@@ -609,11 +799,13 @@ function toggleAllAttendance(status) {
 function updateCounter() {
   const all = document.querySelectorAll('.att-checkbox');
   const checked = document.querySelectorAll('.att-checkbox:checked');
-  document.getElementById('attendanceCounter').textContent = `उपस्थिति: ${checked.length} / ${all.length}`;
+  const el = document.getElementById('attendanceCounter');
+  if (el) el.textContent = `उपस्थिति: ${checked.length} / ${all.length}`;
 }
 
 document.addEventListener('change', (e) => {
   if (e.target.classList.contains('att-checkbox')) updateCounter();
+  if (e.target.classList.contains('baithak-checkbox')) updateBaithakCounter();
 });
 
 function getOfflineQueue() {
@@ -783,7 +975,7 @@ async function sendMyOwnReportMail() {
 
 async function triggerCombinedNagarMail() {
   if (!isNagarAdmin()) return;
-  if (!confirm("क्या आप समस्त नगर की संयुक्त उपस्थिति रिपोर्ट दायित्व 3 और 4 को भेजना चाहते हैं?")) return;
+  if (!confirm("क्या आप समस्त नगर की संयुक्त उपस्थिति रिपोर्ट प्रशासकों (3, 4 व 17) को भेजना चाहते हैं?")) return;
   showNotice("संयुक्त नगर प्रतिवेदन भेजा जा रहा है...", "info");
 
   try {
@@ -800,7 +992,391 @@ async function triggerCombinedNagarMail() {
 }
 
 // ==========================================
-// 4. EVENTS, FLYERS & YEARLY CALENDAR + WHATSAPP SHARE
+// 4. WEDNESDAY SAPTAHIK BAITHAK (ADMINS 3, 4, 17 ONLY)
+// ==========================================
+function switchBaithakSubView(viewName) {
+  const isMark = viewName === 'mark';
+  document.getElementById('baithakSubView-mark').classList.toggle('hidden', !isMark);
+  document.getElementById('baithakSubView-analytics').classList.toggle('hidden', isMark);
+
+  document.getElementById('baithakSubBtn-mark').className = isMark
+    ? "px-4 py-2 rounded-lg bg-saffron-600 text-white shadow-sm transition flex items-center gap-1.5"
+    : "px-4 py-2 rounded-lg text-stone-600 hover:text-stone-900 transition flex items-center gap-1.5";
+
+  document.getElementById('baithakSubBtn-analytics').className = !isMark
+    ? "px-4 py-2 rounded-lg bg-saffron-600 text-white shadow-sm transition flex items-center gap-1.5"
+    : "px-4 py-2 rounded-lg text-stone-600 hover:text-stone-900 transition flex items-center gap-1.5";
+
+  if (isMark) renderBaithakAttendanceList();
+  else renderBaithakAnalytics();
+}
+
+function getExpectedBaithakAuthorities() {
+  return (appData.students || [])
+    .filter(st => {
+      const roleId = parseInt(st.Responcibility, 10);
+      return !isNaN(roleId) && !BAITHAK_EXCLUDED_ROLES.includes(roleId);
+    })
+    .sort((a, b) => {
+      const rA = parseInt(a.Responcibility, 10);
+      const rB = parseInt(b.Responcibility, 10);
+      if (rA !== rB) return rA - rB;
+      return String(a.Shakha || "").localeCompare(String(b.Shakha || ""));
+    });
+}
+
+function renderBaithakAttendanceList() {
+  if (!isNagarAdmin()) return;
+  const tbody = document.getElementById('baithakTbody');
+  const dateInput = document.getElementById('baithakDateInput');
+  const dayWarn = document.getElementById('baithakDayWarning');
+  if (!tbody || !dateInput) return;
+
+  const selectedDate = dateInput.value || getLatestWednesdayIsoIST();
+  const dObj = new Date(selectedDate + "T00:00:00");
+  const isWed = !isNaN(dObj.getTime()) && dObj.getDay() === 3;
+  if (dayWarn) {
+    dayWarn.classList.toggle('hidden', isWed);
+  }
+
+  const search = (document.getElementById('baithakSearchInput')?.value || "").trim().toLowerCase();
+  let expectedList = getExpectedBaithakAuthorities();
+
+  if (search) {
+    expectedList = expectedList.filter(st => {
+      const fullName = `${st['First Name']} ${st['Last Name'] || ""} ${st.SecondaryName || ""}`.toLowerCase();
+      const roleLabel = getRoleName(st.Responcibility).toLowerCase();
+      const shakha = String(st.Shakha || "").toLowerCase();
+      return fullName.includes(search) || roleLabel.includes(search) || shakha.includes(search);
+    });
+  }
+
+  const markedIds = new Set(
+    (appData.saptahikBaithak || [])
+      .filter(r => normalizeClientDate(r.Date) === selectedDate)
+      .map(r => String(r.ID || "").trim())
+  );
+
+  tbody.innerHTML = "";
+  expectedList.forEach((st, idx) => {
+    const isPresent = markedIds.has(String(st.ID).trim());
+    const fullName = `${st['First Name']} ${st['Last Name'] || ""}`.trim();
+    const roleName = getRoleName(st.Responcibility);
+
+    const tr = document.createElement('tr');
+    tr.className = "hover:bg-orange-50/40 transition";
+    tr.innerHTML = `
+      <td class="p-3 text-center text-stone-500 font-bold">${idx + 1}</td>
+      <td class="p-3">
+        <span class="font-bold text-stone-800 text-sm">${fullName}</span>
+        <div class="text-xs text-stone-500 sm:hidden">${roleName} • ${st.Shakha || "नगर"}</div>
+      </td>
+      <td class="p-3 hidden sm:table-cell text-xs font-bold text-saffron-900">
+        <span class="bg-orange-100 px-2.5 py-0.5 rounded">${roleName}</span>
+      </td>
+      <td class="p-3 hidden md:table-cell text-xs text-stone-600 font-semibold">${st.Shakha || "-"}</td>
+      <td class="p-3 hidden lg:table-cell text-xs font-mono text-stone-600">${st.Phone || "-"}</td>
+      <td class="p-3 text-center">
+        <input type="checkbox"
+               data-id="${st.ID}"
+               data-name="${fullName}"
+               data-email="${st.Email || ""}"
+               data-shakha="${st.Shakha || ""}"
+               data-roleid="${st.Responcibility}"
+               data-rolename="${roleName}"
+               class="baithak-checkbox w-5 h-5 accent-saffron-600 cursor-pointer"
+               ${isPresent ? 'checked' : ''}>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  updateBaithakCounter();
+}
+
+function toggleAllBaithak(status) {
+  document.querySelectorAll('.baithak-checkbox').forEach(cb => cb.checked = status);
+  updateBaithakCounter();
+}
+
+function updateBaithakCounter() {
+  const all = document.querySelectorAll('.baithak-checkbox');
+  const checked = document.querySelectorAll('.baithak-checkbox:checked');
+  const el = document.getElementById('baithakAttendanceCounter');
+  if (el) el.textContent = `बैठक उपस्थिति: ${checked.length} / ${all.length}`;
+}
+
+async function submitSaptahikBaithak() {
+  if (!isNagarAdmin()) return;
+  const targetDate = document.getElementById('baithakDateInput').value || getLatestWednesdayIsoIST();
+  const checkedBoxes = document.querySelectorAll('.baithak-checkbox:checked');
+  const records = [];
+
+  checkedBoxes.forEach(cb => {
+    records.push({
+      id: cb.dataset.id,
+      name: cb.dataset.name,
+      email: cb.dataset.email,
+      shakha: cb.dataset.shakha,
+      authorityId: cb.dataset.roleid,
+      authorityName: cb.dataset.rolename
+    });
+  });
+
+  if (records.length === 0) {
+    if (!confirm(`दिनांक ${formatDisplayDate(targetDate)} की साप्ताहिक बैठक में किसी दायित्वधारी पर टिक नहीं है। क्या आप शून्य उपस्थिति सुरक्षित करना चाहते हैं?`)) return;
+  }
+
+  showNotice("बुधवार साप्ताहिक बैठक उपस्थिति सुरक्षित की जा रही है...", "info");
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "markSaptahikBaithak",
+        records: records,
+        targetDate: targetDate,
+        authorId: currentUser.id
+      })
+    });
+    const resp = await res.json();
+    if (resp.success) {
+      showNotice(resp.message, "success");
+      loadDataFromBackend(false);
+    } else {
+      showNotice("त्रुटि: " + resp.error, "error");
+    }
+  } catch (err) {
+    showNotice("त्रुटि: " + err.message, "error");
+  }
+}
+
+function shareBaithakOnWhatsApp() {
+  const targetDate = document.getElementById('baithakDateInput').value || getLatestWednesdayIsoIST();
+  const displayDate = formatDisplayDate(targetDate);
+  const allBoxes = Array.from(document.querySelectorAll('.baithak-checkbox'));
+  const presentList = [];
+  const absentList = [];
+
+  allBoxes.forEach(cb => {
+    const entry = `${cb.dataset.name} (${cb.dataset.rolename})`;
+    if (cb.checked) presentList.push(entry);
+    else absentList.push(entry);
+  });
+
+  const text = `🚩 *राष्ट्रीय स्वयंसेवक संघ - जोधपुर नगर*\n` +
+    `*बुधवार साप्ताहिक बैठक उपस्थिति* | *दिनांक:* ${displayDate}\n` +
+    `📊 *कुल अपेक्षित:* ${allBoxes.length} | ✅ *उपस्थित:* ${presentList.length} | ❌ *अनुपस्थित:* ${absentList.length}\n\n` +
+    `*उपस्थित दायित्वधारी:*\n${presentList.length > 0 ? presentList.join("\n") : "कोई नहीं"}\n\n` +
+    `*अनुपस्थित दायित्वधारी:*\n${absentList.length > 0 ? absentList.join("\n") : "कोई नहीं"}`;
+
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+}
+
+function setBaithakQuickRange(days) {
+  const toEl = document.getElementById('baithakToDate');
+  const fromEl = document.getElementById('baithakFromDate');
+  if (!toEl || !fromEl) return;
+  toEl.value = getTodayIsoIST();
+  fromEl.value = getPastIsoDate(days);
+  renderBaithakAnalytics();
+}
+
+function getFilteredBaithakData() {
+  const fromDate = document.getElementById('baithakFromDate')?.value || getPastIsoDate(30);
+  const toDate = document.getElementById('baithakToDate')?.value || getTodayIsoIST();
+
+  const expectedList = getExpectedBaithakAuthorities();
+  const logs = (appData.saptahikBaithak || []).filter(r => {
+    const d = normalizeClientDate(r.Date);
+    return d && d >= fromDate && d <= toDate;
+  });
+
+  const meetingDates = Array.from(new Set(logs.map(r => normalizeClientDate(r.Date)))).sort();
+  return { fromDate, toDate, expectedList, logs, meetingDates };
+}
+
+function renderBaithakAnalytics() {
+  if (!isNagarAdmin()) return;
+  const { fromDate, toDate, expectedList, logs, meetingDates } = getFilteredBaithakData();
+
+  const totalExpected = expectedList.length;
+  const totalMeetings = meetingDates.length;
+  const avgPresent = totalMeetings > 0 ? (logs.length / totalMeetings).toFixed(1) : "0";
+  const avgRate = (totalExpected > 0 && totalMeetings > 0)
+    ? ((parseFloat(avgPresent) / totalExpected) * 100).toFixed(1)
+    : "0";
+
+  const kpiExp = document.getElementById('baithakKpiExpected');
+  const kpiMet = document.getElementById('baithakKpiMeetings');
+  const kpiAvg = document.getElementById('baithakKpiAvgPresent');
+  const kpiRate = document.getElementById('baithakKpiAvgRate');
+
+  if (kpiExp) kpiExp.textContent = totalExpected;
+  if (kpiMet) kpiMet.textContent = totalMeetings;
+  if (kpiAvg) kpiAvg.textContent = avgPresent;
+  if (kpiRate) kpiRate.textContent = `${avgRate}%`;
+
+  // Summary Table per expected authority
+  const tbody = document.getElementById('baithakSummaryTbody');
+  if (tbody) {
+    tbody.innerHTML = "";
+    expectedList.forEach((st, idx) => {
+      const attendedDates = new Set(
+        logs.filter(l => String(l.ID || "").trim() === String(st.ID).trim()).map(l => normalizeClientDate(l.Date))
+      );
+      const attendedCount = attendedDates.size;
+      const pct = totalMeetings > 0 ? Math.round((attendedCount / totalMeetings) * 100) : 0;
+      const badgeClass = pct >= 80
+        ? "bg-emerald-100 text-emerald-800"
+        : (pct >= 50 ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-700");
+
+      const tr = document.createElement('tr');
+      tr.className = "hover:bg-orange-50/30";
+      tr.innerHTML = `
+        <td class="p-2.5 text-center font-bold text-stone-500">${idx + 1}</td>
+        <td class="p-2.5 font-bold text-stone-800">${st['First Name']} ${st['Last Name'] || ""}</td>
+        <td class="p-2.5 text-xs font-semibold text-saffron-900">${getRoleName(st.Responcibility)}</td>
+        <td class="p-2.5 text-xs text-stone-600">${st.Shakha || "-"}</td>
+        <td class="p-2.5 text-center font-bold text-emerald-700">${attendedCount} / ${totalMeetings}</td>
+        <td class="p-2.5 text-center"><span class="${badgeClass} font-bold px-2.5 py-0.5 rounded-full text-xs">${pct}%</span></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // Chart 1: Attendance per Wednesday Date
+  const c1El = document.getElementById('baithakChart1');
+  if (c1El) {
+    if (baithakChart1Instance) baithakChart1Instance.destroy();
+    const labels = meetingDates.map(d => formatDisplayDate(d));
+    const counts = meetingDates.map(d => {
+      const idsForDate = new Set(logs.filter(l => normalizeClientDate(l.Date) === d).map(l => String(l.ID)));
+      return idsForDate.size;
+    });
+
+    baithakChart1Instance = new Chart(c1El.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: labels.length > 0 ? labels : ["कोई बैठक दर्ज नहीं"],
+        datasets: [{
+          label: 'उपस्थित दायित्वधारी संख्या',
+          data: counts.length > 0 ? counts : [0],
+          backgroundColor: '#ea580c',
+          borderRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { beginAtZero: true, max: Math.max(totalExpected, 5) } }
+      }
+    });
+  }
+
+  // Chart 2: Attendance % by Authority Role
+  const c2El = document.getElementById('baithakChart2');
+  if (c2El) {
+    if (baithakChart2Instance) baithakChart2Instance.destroy();
+    const roleGroups = {};
+    expectedList.forEach(st => {
+      const rName = getRoleName(st.Responcibility);
+      if (!roleGroups[rName]) roleGroups[rName] = { expectedSlots: 0, attendedSlots: 0 };
+      roleGroups[rName].expectedSlots += totalMeetings;
+      const attendedCount = new Set(
+        logs.filter(l => String(l.ID || "").trim() === String(st.ID).trim()).map(l => normalizeClientDate(l.Date))
+      ).size;
+      roleGroups[rName].attendedSlots += attendedCount;
+    });
+
+    const roleLabels = Object.keys(roleGroups);
+    const roleRates = roleLabels.map(r => {
+      const g = roleGroups[r];
+      return g.expectedSlots > 0 ? Math.round((g.attendedSlots / g.expectedSlots) * 100) : 0;
+    });
+
+    baithakChart2Instance = new Chart(c2El.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: roleLabels,
+        datasets: [{
+          label: 'उपस्थिति प्रतिशत (%)',
+          data: roleRates,
+          backgroundColor: '#d97706',
+          borderRadius: 6
+        }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { x: { beginAtZero: true, max: 100 } }
+      }
+    });
+  }
+}
+
+function exportBaithakExcel() {
+  if (!isNagarAdmin()) return;
+  if (typeof XLSX === "undefined") {
+    alert("Excel लाइब्रेरी लोड हो रही है, कृपया कुछ सेकंड बाद पुनः प्रयास करें।");
+    return;
+  }
+
+  const { fromDate, toDate, expectedList, logs, meetingDates } = getFilteredBaithakData();
+  const totalMeetings = meetingDates.length;
+
+  // Sheet 1: Summary
+  const summaryRows = expectedList.map((st, idx) => {
+    const attendedDates = new Set(
+      logs.filter(l => String(l.ID || "").trim() === String(st.ID).trim()).map(l => normalizeClientDate(l.Date))
+    );
+    const attended = attendedDates.size;
+    const pct = totalMeetings > 0 ? `${Math.round((attended / totalMeetings) * 100)}%` : "0%";
+    return {
+      "Sr_No": idx + 1,
+      "ID": st.ID,
+      "Name": `${st['First Name']} ${st['Last Name'] || ""}`.trim(),
+      "Dayitva": getRoleName(st.Responcibility),
+      "Shakha": st.Shakha || "",
+      "Prashikshan": formatPrashikshanLabel(st.Prashikshan),
+      "Phone": st.Phone || "",
+      "Email": st.Email || "",
+      "Attended_Baithaks": attended,
+      "Total_Baithaks": totalMeetings,
+      "Attendance_Percentage": pct
+    };
+  });
+
+  // Sheet 2: Datewise Availability Matrix (P / A)
+  const matrixRows = expectedList.map((st, idx) => {
+    const row = {
+      "Sr_No": idx + 1,
+      "Name": `${st['First Name']} ${st['Last Name'] || ""}`.trim(),
+      "Dayitva": getRoleName(st.Responcibility),
+      "Shakha": st.Shakha || ""
+    };
+    const attendedSet = new Set(
+      logs.filter(l => String(l.ID || "").trim() === String(st.ID).trim()).map(l => normalizeClientDate(l.Date))
+    );
+    meetingDates.forEach(dt => {
+      row[formatDisplayDate(dt)] = attendedSet.has(dt) ? "Present" : "Absent";
+    });
+    return row;
+  });
+
+  const wb = XLSX.utils.book_new();
+  const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+  const wsMatrix = XLSX.utils.json_to_sheet(matrixRows);
+  XLSX.utils.book_append_sheet(wb, wsSummary, "Baithak_Summary");
+  XLSX.utils.book_append_sheet(wb, wsMatrix, "Datewise_Availability");
+
+  XLSX.writeFile(wb, `RSS_Saptahik_Baithak_${fromDate}_to_${toDate}.xlsx`);
+  showNotice("बुधवार साप्ताहिक बैठक की Excel (.xlsx) रिपोर्ट डाउनलोड हो गई है।", "success");
+}
+
+// ==========================================
+// 5. EVENTS, FLYERS & YEARLY CALENDAR + WHATSAPP SHARE
 // ==========================================
 function switchEventSubView(viewName) {
   const isFlyers = viewName === 'flyers';
@@ -822,7 +1398,7 @@ function switchEventSubView(viewName) {
 function openEventModal(category = 'EVENT_POST', existingEvent = null) {
   const admin = isNagarAdmin();
   if (category === 'YEARLY_CALENDAR' && !admin) {
-    alert("वार्षिक कैलेंडर केवल नगर कार्यवाह (3) और नगर सह कार्यवाह (4) द्वारा संपादित किया जा सकता है।");
+    alert("वार्षिक कैलेंडर केवल नगर प्रशासकों (3, 4, 17) द्वारा संपादित किया जा सकता है।");
     return;
   }
 
@@ -1253,7 +1829,7 @@ function formatDisplayDate(isoStr) {
 }
 
 // ==========================================
-// 5. AUTHORITY, PIN & AUDIT LOG MANAGEMENT (ADMIN 3 & 4 ONLY)
+// 6. AUTHORITY, SUB-ADMIN DELEGATION, PIN & AUDIT LOG (ADMINS 3, 4, 17)
 // ==========================================
 function renderAuthorityTable() {
   if (!isNagarAdmin()) return;
@@ -1278,9 +1854,17 @@ function renderAuthorityTable() {
   list.forEach(st => {
     const currentRole = parseInt(st.Responcibility, 10);
     const currentPin = String(st.PIN || "5555").trim();
+    const currentAccess = String(st.AppAccess || "").trim().toUpperCase();
+
     const optionsHtml = appData.authorities.map(a =>
       `<option value="${a.ID}" ${parseInt(a.ID, 10) === currentRole ? 'selected' : ''}>${a.Name} (${a.ID})</option>`
     ).join("");
+
+    const accessOptionsHtml = `
+      <option value="" ${currentAccess === "" ? "selected" : ""}>डिफ़ॉल्ट (दायित्व अनुसार)</option>
+      <option value="SUBADMIN" ${currentAccess === "SUBADMIN" ? "selected" : ""}>अस्थायी उप-प्रशासक (Sub-Admin)</option>
+      <option value="BLOCKED" ${currentAccess === "BLOCKED" ? "selected" : ""}>ऐप एक्सेस बंद (Blocked)</option>
+    `;
 
     const tr = document.createElement('tr');
     tr.className = "hover:bg-orange-50/40";
@@ -1289,7 +1873,6 @@ function renderAuthorityTable() {
       <td class="p-2.5 font-bold text-stone-800">${st['First Name']} ${st['Last Name'] || ""}</td>
       <td class="p-2.5"><span class="bg-orange-100 text-saffron-800 text-xs font-semibold px-2 py-0.5 rounded">${st.Shakha}</span></td>
       <td class="p-2.5 font-mono text-xs text-stone-600">${st.Phone || "-"}</td>
-      <td class="p-2.5 text-xs font-bold text-stone-700">${getRoleName(currentRole)}</td>
       <td class="p-2.5 text-center">
         <div class="flex items-center justify-center gap-1">
           <select id="role-select-${st.ID}" class="border border-stone-300 rounded px-2 py-1 text-xs bg-white">
@@ -1297,6 +1880,16 @@ function renderAuthorityTable() {
           </select>
           <button onclick="saveNewAuthority(${st.ID})" class="bg-saffron-600 hover:bg-saffron-700 text-white text-xs font-bold px-2.5 py-1 rounded transition">
             सहेजें
+          </button>
+        </div>
+      </td>
+      <td class="p-2.5 text-center">
+        <div class="flex items-center justify-center gap-1">
+          <select id="access-select-${st.ID}" class="border border-stone-300 rounded px-2 py-1 text-xs ${currentAccess === 'SUBADMIN' ? 'bg-emerald-50 border-emerald-400 font-bold text-emerald-900' : (currentAccess === 'BLOCKED' ? 'bg-rose-50 border-rose-300 text-rose-800' : 'bg-white')}">
+            ${accessOptionsHtml}
+          </select>
+          <button onclick="saveUserAppAccess(${st.ID})" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-2.5 py-1 rounded transition">
+            एक्सेस
           </button>
         </div>
       </td>
@@ -1326,6 +1919,34 @@ async function saveNewAuthority(targetStudentId) {
         action: "changeAuthority",
         targetStudentId: targetStudentId,
         newAuthority: newAuthority,
+        authorId: currentUser.id
+      })
+    });
+    const resp = await res.json();
+    if (resp.success) {
+      showNotice(resp.message, "success");
+      loadDataFromBackend(false);
+    } else {
+      showNotice("त्रुटि: " + resp.error, "error");
+    }
+  } catch (err) {
+    showNotice("त्रुटि: " + err.message, "error");
+  }
+}
+
+async function saveUserAppAccess(targetStudentId) {
+  if (!isNagarAdmin()) return;
+  const appAccess = document.getElementById(`access-select-${targetStudentId}`).value;
+
+  showNotice("ऐप एक्सेस अनुमति अद्यतित की जा रही है...", "info");
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "setAppAccess",
+        targetStudentId: targetStudentId,
+        appAccess: appAccess,
         authorId: currentUser.id
       })
     });
@@ -1400,7 +2021,7 @@ function renderAuditLogTable() {
 }
 
 // ==========================================
-// 6. SHAKHA MANAGEMENT: ADD, RENAME, DELETE (ADMIN 3 & 4 ONLY)
+// 7. SHAKHA MANAGEMENT: ADD, RENAME, DELETE (ADMINS 3, 4, 17)
 // ==========================================
 function renderCourseTable() {
   if (!isNagarAdmin()) return;
@@ -1410,12 +2031,18 @@ function renderCourseTable() {
   appData.courses.forEach(c => {
     const sName = String(c.Shakha || "").trim();
     const sDesc = String(c.Description || "").trim();
+    const hasCoords = Boolean(c.Latitude && c.Longitude);
 
     const tr = document.createElement('tr');
     tr.className = "hover:bg-orange-50/40";
     tr.innerHTML = `
       <td class="p-3 font-bold text-stone-800">${sName}</td>
       <td class="p-3 text-stone-600 text-xs">${sDesc || "जोधपुर नगर शाखा"}</td>
+      <td class="p-3 text-center text-xs">
+        ${hasCoords
+          ? `<span class="bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full"><i class="fa-solid fa-location-dot"></i> सेट है</span>`
+          : `<span class="bg-stone-100 text-stone-500 px-2 py-0.5 rounded-full">लंबित</span>`}
+      </td>
       <td class="p-3 text-center">
         <div class="flex items-center justify-center gap-2">
           <button onclick="openRenameShakhaModal('${escape(sName)}', '${escape(sDesc)}')" class="text-saffron-800 hover:bg-saffron-200 text-xs font-bold px-2.5 py-1 bg-saffron-100 rounded transition">
@@ -1523,7 +2150,7 @@ async function removeShakha(shakhaNameEsc) {
 }
 
 // ==========================================
-// 7. DIRECTORY & GATNAYAK 3+ DAYS ABSENTEE SAMPARK TRACKER
+// 8. DIRECTORY & GATNAYAK 3+ DAYS ABSENTEE SAMPARK TRACKER
 // ==========================================
 function switchDirectorySubView(viewName) {
   const isAll = viewName === 'all';
@@ -1559,13 +2186,15 @@ function renderDirectoryTable() {
       const ln = (s['Last Name'] || "").toLowerCase();
       const sn = (s.SecondaryName || "").toLowerCase();
       const ph = String(s.Phone || "");
-      return fn.includes(search) || ln.includes(search) || sn.includes(search) || ph.includes(search);
+      const pr = String(s.Prashikshan || "").toLowerCase();
+      return fn.includes(search) || ln.includes(search) || sn.includes(search) || ph.includes(search) || pr.includes(search);
     });
   }
 
   list.forEach(st => {
     const gatObj = appData.students.find(g => String(g.ID) === String(st.Gatnayak));
     const gatName = gatObj ? (gatObj.SecondaryName || gatObj['First Name']) : "-";
+    const prashikshanLabel = formatPrashikshanLabel(st.Prashikshan);
 
     const tr = document.createElement('tr');
     tr.className = "hover:bg-orange-50/40";
@@ -1574,6 +2203,11 @@ function renderDirectoryTable() {
       <td class="p-2.5 font-bold text-stone-800">${st['First Name']} ${st['Last Name'] || ""}</td>
       <td class="p-2.5"><span class="bg-orange-100 text-saffron-800 font-semibold px-2 py-0.5 rounded text-xs">${st.Shakha}</span></td>
       <td class="p-2.5 text-xs text-stone-700">${getRoleName(st.Responcibility)}</td>
+      <td class="p-2.5 text-xs">
+        ${st.Prashikshan
+          ? `<span class="bg-amber-100 text-amber-900 font-semibold px-2 py-0.5 rounded">${prashikshanLabel}</span>`
+          : '<span class="text-stone-400">-</span>'}
+      </td>
       <td class="p-2.5 text-xs text-stone-600">${gatName}</td>
       <td class="p-2.5 font-mono text-xs text-stone-600">${st.Phone || "-"}</td>
       <td class="p-2.5 text-center">
@@ -1714,6 +2348,9 @@ function openEditModal(studentId) {
   document.getElementById('editHeadshot').value = student.Headshot || "";
   document.getElementById('editAddress').value = student.Address || "";
 
+  const prashikshanEl = document.getElementById('editPrashikshan');
+  if (prashikshanEl) prashikshanEl.value = String(student.Prashikshan || "").trim();
+
   document.getElementById('editRole').disabled = !admin;
   document.getElementById('editShakha').disabled = !admin;
 
@@ -1739,6 +2376,7 @@ async function submitStudentEdit() {
     phone: document.getElementById('editPhone').value.trim(),
     dob: document.getElementById('editDob').value,
     responsibility: document.getElementById('editRole').value,
+    prashikshan: document.getElementById('editPrashikshan')?.value || "",
     gatnayak: document.getElementById('editGatnayak').value,
     headshot: document.getElementById('editHeadshot').value.trim(),
     address: document.getElementById('editAddress').value.trim()
@@ -1807,6 +2445,9 @@ function openEnrollNewModal() {
     document.getElementById('addShakha').value = currentUser.shakha;
     document.getElementById('addRole').value = 0;
   }
+  const addPrashEl = document.getElementById('addPrashikshan');
+  if (addPrashEl) addPrashEl.value = "";
+
   document.getElementById('addShakha').disabled = !admin;
   document.getElementById('addRole').disabled = !admin;
   document.getElementById('studentAddModal').classList.remove('hidden');
@@ -1817,20 +2458,17 @@ function closeAddModal() {
 }
 
 async function submitStudentAdd() {
-  const firstName = document.getElementById('addFirstName').value.trim();
-  const lastName = document.getElementById('addLastName').value.trim();
-  const phone = document.getElementById('addPhone').value.trim();
-
   const studentData = {
-    firstName: firstName,
-    lastName: lastName,
+    firstName: document.getElementById('addFirstName').value.trim(),
+    lastName: document.getElementById('addLastName').value.trim(),
     secondaryName: document.getElementById('addSecondaryName').value.trim(),
     email: document.getElementById('addEmail').value.trim(),
     shakha: document.getElementById('addShakha').value,
     age: document.getElementById('addAge').value,
-    phone: phone,
+    phone: document.getElementById('addPhone').value.trim(),
     dob: document.getElementById('addDob').value,
     responsibility: document.getElementById('addRole').value,
+    prashikshan: document.getElementById('addPrashikshan')?.value || "",
     gatnayak: document.getElementById('addGatnayak').value,
     headshot: document.getElementById('addHeadshot').value.trim(),
     address: document.getElementById('addAddress').value.trim()
@@ -1862,15 +2500,37 @@ async function submitStudentAdd() {
 }
 
 // ==========================================
-// 8. ANALYTICS, GANVESH READINESS & BAITHAK CSV REPORT
+// 9. ANALYTICS, CUSTOM DATE-RANGE FILTER & EXCEL (.XLSX) REPORT
 // ==========================================
 function changeAnalyticsTimeframe(tf) {
   currentAnalyticsTimeframe = tf;
   ['today', 'week', 'month'].forEach(t => {
     const btn = document.getElementById(`btn-time-${t}`);
-    btn.className = t === tf
-      ? "px-3.5 py-1.5 rounded-lg bg-saffron-600 text-white shadow-sm transition"
-      : "px-3.5 py-1.5 rounded-lg text-stone-600 hover:text-stone-900 transition";
+    if (btn) {
+      btn.className = t === tf
+        ? "px-3.5 py-1.5 rounded-lg bg-saffron-600 text-white shadow-sm transition"
+        : "px-3.5 py-1.5 rounded-lg text-stone-600 hover:text-stone-900 transition";
+    }
+  });
+
+  const fromEl = document.getElementById('analyticsFromDate');
+  const toEl = document.getElementById('analyticsToDate');
+  const todayIso = getTodayIsoIST();
+  if (fromEl && toEl) {
+    toEl.value = todayIso;
+    if (tf === 'today') fromEl.value = todayIso;
+    else if (tf === 'week') fromEl.value = getPastIsoDate(7);
+    else if (tf === 'month') fromEl.value = getPastIsoDate(30);
+  }
+
+  renderAnalyticsDashboard();
+}
+
+function applyCustomAnalyticsDateRange() {
+  currentAnalyticsTimeframe = "custom";
+  ['today', 'week', 'month'].forEach(t => {
+    const btn = document.getElementById(`btn-time-${t}`);
+    if (btn) btn.className = "px-3.5 py-1.5 rounded-lg text-stone-600 hover:text-stone-900 transition";
   });
   renderAnalyticsDashboard();
 }
@@ -1887,31 +2547,23 @@ function renderAnalyticsDashboard() {
     ? "समस्त जोधपुर नगर की शाखाओं की उपस्थिति व गणवेश रिपोर्ट"
     : `केवल "${currentUser.shakha}" शाखा की उपस्थिति व गणवेश रिपोर्ट`;
 
-  const now = new Date();
-  let startDate = new Date();
-  if (currentAnalyticsTimeframe === 'today') {
-    startDate.setHours(0, 0, 0, 0);
-    document.getElementById('tablePeriodLabel').textContent = "आज: " + now.toLocaleDateString('hi-IN');
+  const todayIso = getTodayIsoIST();
+  const fromStr = document.getElementById('analyticsFromDate')?.value || todayIso;
+  const toStr = document.getElementById('analyticsToDate')?.value || todayIso;
+  const isSingleDay = fromStr === toStr;
+
+  if (isSingleDay) {
+    document.getElementById('tablePeriodLabel').textContent = `दिनांक: ${formatDisplayDate(fromStr)}`;
     document.getElementById('colActiveDays').textContent = "स्थिति";
-    document.getElementById('colTotalCount').textContent = "आज उपस्थित संख्या";
-    document.getElementById('colAvgCount').textContent = "आज की उपस्थिति";
-    document.getElementById('kpiLabelTotalPresent').textContent = "आज कुल उपस्थित";
-  } else if (currentAnalyticsTimeframe === 'week') {
-    startDate.setDate(now.getDate() - 7);
-    startDate.setHours(0, 0, 0, 0);
-    document.getElementById('tablePeriodLabel').textContent = "विगत 7 दिवस";
-    document.getElementById('colActiveDays').textContent = "शाखा कार्य दिवस";
-    document.getElementById('colTotalCount').textContent = "कुल उपस्थिति योग";
-    document.getElementById('colAvgCount').textContent = "दैनिक औसत उपस्थिति";
-    document.getElementById('kpiLabelTotalPresent').textContent = "सप्ताह में कुल उपस्थिति";
+    document.getElementById('colTotalCount').textContent = "उपस्थित संख्या";
+    document.getElementById('colAvgCount').textContent = "दैनिक उपस्थिति";
+    document.getElementById('kpiLabelTotalPresent').textContent = "कुल उपस्थित";
   } else {
-    startDate.setDate(now.getDate() - 30);
-    startDate.setHours(0, 0, 0, 0);
-    document.getElementById('tablePeriodLabel').textContent = "विगत 30 दिवस";
+    document.getElementById('tablePeriodLabel').textContent = `${formatDisplayDate(fromStr)} से ${formatDisplayDate(toStr)}`;
     document.getElementById('colActiveDays').textContent = "शाखा कार्य दिवस";
     document.getElementById('colTotalCount').textContent = "कुल उपस्थिति योग";
     document.getElementById('colAvgCount').textContent = "दैनिक औसत उपस्थिति";
-    document.getElementById('kpiLabelTotalPresent').textContent = "माह में कुल उपस्थिति";
+    document.getElementById('kpiLabelTotalPresent').textContent = "अवधि में कुल उपस्थिति";
   }
 
   const stats = {};
@@ -1935,26 +2587,15 @@ function renderAnalyticsDashboard() {
   });
 
   const logs = appData.attendanceLogs || [];
-  const todayStr = getTodayIsoIST();
-
   logs.forEach(log => {
     if (!log.Date) return;
     const dayKey = normalizeClientDate(log.Date);
-    const logDate = new Date(dayKey);
-    if (isNaN(logDate.getTime())) return;
+    if (!dayKey || dayKey < fromStr || dayKey > toStr) return;
 
     const sName = String(log.Shakha || "").trim();
-
     if (stats[sName]) {
-      if (currentAnalyticsTimeframe === 'today') {
-        if (dayKey === todayStr) {
-          stats[sName].totalPresent++;
-          stats[sName].uniqueDays.add(dayKey);
-        }
-      } else if (logDate >= startDate && logDate <= now) {
-        stats[sName].totalPresent++;
-        stats[sName].uniqueDays.add(dayKey);
-      }
+      stats[sName].totalPresent++;
+      stats[sName].uniqueDays.add(dayKey);
     }
   });
 
@@ -1968,7 +2609,7 @@ function renderAnalyticsDashboard() {
     totalEnrolledAll += st.enrolled;
     totalGanveshAll += st.ganveshCount;
 
-    if (currentAnalyticsTimeframe === 'today') {
+    if (isSingleDay) {
       st.averageDaily = st.totalPresent;
       st.attendanceRate = st.enrolled > 0 ? ((st.totalPresent / st.enrolled) * 100).toFixed(1) : 0;
     } else {
@@ -1988,7 +2629,7 @@ function renderAnalyticsDashboard() {
   const tbody = document.getElementById('analyticsTableTbody');
   tbody.innerHTML = "";
   Object.values(stats).forEach(st => {
-    const daysDisplay = currentAnalyticsTimeframe === 'today'
+    const daysDisplay = isSingleDay
       ? (st.totalPresent > 0 ? "सक्रिय" : "शून्य")
       : `${st.uniqueDays.size} दिवस`;
 
@@ -2008,24 +2649,23 @@ function renderAnalyticsDashboard() {
     tbody.appendChild(tr);
   });
 
-  renderAnalyticsCharts(stats);
-  renderIndividualRegularityTable();
+  renderAnalyticsCharts(stats, fromStr, toStr);
+  renderIndividualRegularityTable(fromStr, toStr);
 }
 
-function renderIndividualRegularityTable() {
+function renderIndividualRegularityTable(fromStrParam, toStrParam) {
   const tbody = document.getElementById('regularityTbody');
   const filterEl = document.getElementById('regularityShakhaFilter');
   if (!tbody || !filterEl) return;
 
   const selectedShakha = filterEl.value || currentUser.shakha;
-  const now = new Date();
-  const cutoff = new Date();
-  cutoff.setDate(now.getDate() - 30);
+  const fromStr = fromStrParam || document.getElementById('analyticsFromDate')?.value || getPastIsoDate(30);
+  const toStr = toStrParam || document.getElementById('analyticsToDate')?.value || getTodayIsoIST();
 
   const logs = (appData.attendanceLogs || []).filter(l => {
     if (String(l.Shakha || "").trim() !== selectedShakha.trim()) return false;
-    const dt = new Date(normalizeClientDate(l.Date));
-    return !isNaN(dt.getTime()) && dt >= cutoff && dt <= now;
+    const d = normalizeClientDate(l.Date);
+    return d && d >= fromStr && d <= toStr;
   });
 
   const activeShakhaDays = new Set(logs.map(l => normalizeClientDate(l.Date)));
@@ -2069,20 +2709,58 @@ function renderIndividualRegularityTable() {
 
 function downloadBaithakCsvReport() {
   const selectedShakha = document.getElementById('regularityShakhaFilter').value || currentUser.shakha;
-  const now = new Date();
-  const cutoff = new Date();
-  cutoff.setDate(now.getDate() - 30);
+  const fromStr = document.getElementById('analyticsFromDate')?.value || getPastIsoDate(30);
+  const toStr = document.getElementById('analyticsToDate')?.value || getTodayIsoIST();
 
   const logs = (appData.attendanceLogs || []).filter(l => {
     if (String(l.Shakha || "").trim() !== selectedShakha.trim()) return false;
-    const dt = new Date(normalizeClientDate(l.Date));
-    return !isNaN(dt.getTime()) && dt >= cutoff && dt <= now;
+    const d = normalizeClientDate(l.Date);
+    return d && d >= fromStr && d <= toStr;
   });
 
   const totalSessions = new Set(logs.map(l => normalizeClientDate(l.Date))).size;
   const shakhaStudents = appData.students.filter(s => String(s.Shakha || "").trim() === selectedShakha.trim());
 
-  let csv = "\uFEFFID,Name,Shakha,Responsibility,Phone,Attended_Days_30D,Total_Shakha_Days,Regularity_Pct,Ganvesh_Complete\n";
+  if (typeof XLSX !== "undefined") {
+    const summaryRows = shakhaStudents.map((st, idx) => {
+      const email = String(st.Email || "").trim().toLowerCase();
+      const attended = new Set(logs.filter(l => String(l.Email || "").trim().toLowerCase() === email).map(l => normalizeClientDate(l.Date))).size;
+      const pct = totalSessions > 0 ? `${Math.round((attended / totalSessions) * 100)}%` : "0%";
+      const u = (appData.uniforms || []).find(x => String(x.ID) === String(st.ID));
+      const hasUniform = (u && (u.Status === true || u.Status === "TRUE")) ? "Yes" : "No";
+      return {
+        "Sr_No": idx + 1,
+        "ID": st.ID,
+        "Name": `${st['First Name']} ${st['Last Name'] || ""}`.trim(),
+        "Shakha": st.Shakha,
+        "Dayitva": getRoleName(st.Responcibility),
+        "Prashikshan": formatPrashikshanLabel(st.Prashikshan),
+        "Phone": st.Phone || "",
+        "Attended_Days": attended,
+        "Total_Shakha_Days": totalSessions,
+        "Regularity_Pct": pct,
+        "Ganvesh_Complete": hasUniform
+      };
+    });
+
+    const datewiseRows = logs.map(l => ({
+      "Date": normalizeClientDate(l.Date),
+      "Shakha": l.Shakha,
+      "Name": l.ID,
+      "Email": l.Email,
+      "Time": l.Time || ""
+    }));
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), "Swayamsevak_Summary");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(datewiseRows), "Datewise_Attendance");
+    XLSX.writeFile(wb, `RSS_Shakha_Report_${selectedShakha}_${fromStr}_to_${toStr}.xlsx`);
+    showNotice("शाखा उपस्थिति की Excel (.xlsx) रिपोर्ट डाउनलोड हो गई है।", "success");
+    return;
+  }
+
+  // Fallback CSV if SheetJS is blocked offline
+  let csv = "\uFEFFID,Name,Shakha,Responsibility,Prashikshan,Phone,Attended_Days,Total_Shakha_Days,Regularity_Pct,Ganvesh_Complete\n";
   shakhaStudents.forEach(st => {
     const email = String(st.Email || "").trim().toLowerCase();
     const attended = new Set(logs.filter(l => String(l.Email || "").trim().toLowerCase() === email).map(l => normalizeClientDate(l.Date))).size;
@@ -2090,18 +2768,17 @@ function downloadBaithakCsvReport() {
     const u = (appData.uniforms || []).find(x => String(x.ID) === String(st.ID));
     const hasUniform = (u && (u.Status === true || u.Status === "TRUE")) ? "Yes" : "No";
     const fullName = `${st['First Name']} ${st['Last Name'] || ""}`.trim().replace(/,/g, " ");
-
-    csv += `${st.ID},"${fullName}","${st.Shakha}","${getRoleName(st.Responcibility)}",${st.Phone || ""},${attended},${totalSessions},${pct}%,${hasUniform}\n`;
+    csv += `${st.ID},"${fullName}","${st.Shakha}","${getRoleName(st.Responcibility)}","${formatPrashikshanLabel(st.Prashikshan)}",${st.Phone || ""},${attended},${totalSessions},${pct}%,${hasUniform}\n`;
   });
 
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `RSS_Baithak_Report_${selectedShakha}_${getTodayIsoIST()}.csv`;
+  link.download = `RSS_Shakha_Report_${selectedShakha}_${fromStr}_to_${toStr}.csv`;
   link.click();
 }
 
-function renderAnalyticsCharts(stats) {
+function renderAnalyticsCharts(stats, fromStr, toStr) {
   const shakhaNames = Object.keys(stats);
   const presentData = shakhaNames.map(s => stats[s].averageDaily);
   const enrolledData = shakhaNames.map(s => stats[s].enrolled);
@@ -2129,24 +2806,26 @@ function renderAnalyticsCharts(stats) {
   const ctx2 = document.getElementById('analyticsChart2').getContext('2d');
   if (chart2Instance) chart2Instance.destroy();
 
-  const daysCount = currentAnalyticsTimeframe === 'today' ? 1 : (currentAnalyticsTimeframe === 'week' ? 7 : 14);
-  const dayLabels = [];
-  const trendValues = [];
   const allowedShakhaSet = new Set(shakhaNames);
+  const dateSet = new Set();
+  (appData.attendanceLogs || []).forEach(l => {
+    const d = normalizeClientDate(l.Date);
+    if (d && d >= fromStr && d <= toStr && allowedShakhaSet.has(String(l.Shakha || "").trim())) {
+      dateSet.add(d);
+    }
+  });
 
-  for (let i = daysCount - 1; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const dayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    dayLabels.push(d.toLocaleDateString('hi-IN', { weekday: 'short', day: 'numeric' }));
-
-    const count = (appData.attendanceLogs || []).filter(l => {
-      if (!l.Date || !allowedShakhaSet.has(String(l.Shakha || "").trim())) return false;
-      return normalizeClientDate(l.Date) === dayStr;
-    }).length;
-
-    trendValues.push(count);
+  let sortedTrendDates = Array.from(dateSet).sort();
+  if (sortedTrendDates.length === 0) {
+    sortedTrendDates = [toStr];
   }
+
+  const dayLabels = sortedTrendDates.map(d => formatDisplayDate(d));
+  const trendValues = sortedTrendDates.map(d =>
+    (appData.attendanceLogs || []).filter(l =>
+      normalizeClientDate(l.Date) === d && allowedShakhaSet.has(String(l.Shakha || "").trim())
+    ).length
+  );
 
   chart2Instance = new Chart(ctx2, {
     type: 'line',
@@ -2173,7 +2852,261 @@ function renderAnalyticsCharts(stats) {
 }
 
 // ==========================================
-// 9. SAMAY SARINI, ROUTINE & UNIFORM
+// 10. JODHPUR NAGAR SHAKHA MAP (LEAFLET.JS)
+// ==========================================
+function initOrRenderShakhaMap() {
+  if (typeof L === "undefined") return;
+
+  const mapContainer = document.getElementById('jodhpurNagarMap');
+  if (!mapContainer) return;
+
+  if (!nagarMapInstance) {
+    nagarMapInstance = L.map('jodhpurNagarMap').setView(JODHPUR_NAGAR_CENTER, 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(nagarMapInstance);
+
+    // Draw Jodhpur Nagar Boundary Polygon
+    L.polygon(JODHPUR_NAGAR_BOUNDARY, {
+      color: '#c2410c',
+      weight: 3,
+      dashArray: '6, 6',
+      fillColor: '#fb923c',
+      fillOpacity: 0.08
+    }).addTo(nagarMapInstance).bindTooltip("जोधपुर नगर सीमा (Jodhpur Nagar Boundary)");
+
+    nagarMarkersLayer = L.layerGroup().addTo(nagarMapInstance);
+  }
+
+  setTimeout(() => {
+    nagarMapInstance.invalidateSize();
+  }, 150);
+
+  nagarMarkersLayer.clearLayers();
+  const bounds = [];
+
+  (appData.courses || []).forEach(c => {
+    const sName = String(c.Shakha || "").trim();
+    const lat = parseFloat(c.Latitude);
+    const lng = parseFloat(c.Longitude);
+    if (isNaN(lat) || isNaN(lng)) return;
+
+    bounds.push([lat, lng]);
+    const gMapUrl = c.MapLink || `https://www.google.com/maps?q=${lat},${lng}`;
+    const waText = encodeURIComponent(`🚩 *राष्ट्रीय स्वयंसेवक संघ - जोधपुर नगर*\n*शाखा:* ${sName}\n📍 *स्थान:* ${c.Description || "जोधपुर नगर"}\n🗺️ *Google Maps लोकेशन:* ${gMapUrl}`);
+
+    const bhagwaIcon = L.divIcon({
+      className: 'custom-bhagwa-pin',
+      html: `<div style="background:#ea580c;color:#fff;border:2px solid #fff;border-radius:9999px;padding:3px 8px;font-weight:700;font-size:11px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.35);">🚩 ${sName}</div>`,
+      iconAnchor: [35, 14]
+    });
+
+    const popupHtml = `
+      <div style="font-family:'Mukta',sans-serif;min-width:190px;">
+        <h4 style="margin:0 0 4px 0;font-weight:700;color:#9a3412;font-size:14px;">🚩 ${sName}</h4>
+        <p style="margin:0 0 8px 0;font-size:12px;color:#57534e;">${c.Description || "जोधपुर नगर शाखा"}</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <a href="${gMapUrl}" target="_blank" style="background:#ea580c;color:#fff;padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;text-decoration:none;">दिशा (Maps)</a>
+          <a href="https://wa.me/?text=${waText}" target="_blank" style="background:#16a34a;color:#fff;padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;text-decoration:none;">WhatsApp भेजें</a>
+        </div>
+      </div>
+    `;
+
+    L.marker([lat, lng], { icon: bhagwaIcon })
+      .addTo(nagarMarkersLayer)
+      .bindPopup(popupHtml);
+  });
+
+  if (bounds.length > 0) {
+    nagarMapInstance.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+  }
+
+  renderShakhaMapList();
+}
+
+function renderShakhaMapList() {
+  const container = document.getElementById('shakhaMapCardsGrid');
+  if (!container) return;
+
+  const admin = isNagarAdmin();
+  container.innerHTML = "";
+
+  (appData.courses || []).forEach(c => {
+    const sName = String(c.Shakha || "").trim();
+    const sDesc = String(c.Description || "").trim();
+    const lat = parseFloat(c.Latitude);
+    const lng = parseFloat(c.Longitude);
+    const hasCoords = !isNaN(lat) && !isNaN(lng);
+    const gMapUrl = c.MapLink || (hasCoords ? `https://www.google.com/maps?q=${lat},${lng}` : "");
+    const canEditPin = admin || (currentUser && currentUser.shakha === sName);
+
+    const waText = hasCoords
+      ? encodeURIComponent(`🚩 *राष्ट्रीय स्वयंसेवक संघ - जोधपुर नगर*\n*शाखा:* ${sName}\n📍 *स्थान:* ${sDesc || "जोधपुर नगर"}\n🗺️ *Google Maps लोकेशन:* ${gMapUrl}`)
+      : "";
+
+    const card = document.createElement('div');
+    card.className = "bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-col justify-between gap-3";
+    card.innerHTML = `
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <h4 class="font-bold text-stone-800 text-sm">🚩 ${sName}</h4>
+          ${hasCoords
+            ? `<span class="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full">पिन सेट है</span>`
+            : `<span class="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">पिन लंबित</span>`}
+        </div>
+        <p class="text-xs text-stone-600">${sDesc || "जोधपुर नगर शाखा"}</p>
+        ${hasCoords ? `<p class="text-[11px] font-mono text-stone-400 mt-1">${lat.toFixed(5)}, ${lng.toFixed(5)}</p>` : ""}
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-stone-100">
+        ${hasCoords ? `
+          <button onclick="focusShakhaOnMap(${lat}, ${lng})" class="bg-orange-100 hover:bg-orange-200 text-saffron-900 text-xs font-bold px-2.5 py-1 rounded">
+            <i class="fa-solid fa-crosshairs"></i> नक्शे पर देखें
+          </button>
+          <a href="${gMapUrl}" target="_blank" class="bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold px-2.5 py-1 rounded border">
+            <i class="fa-solid fa-diamond-turn-right"></i> Maps
+          </a>
+          <a href="https://wa.me/?text=${waText}" target="_blank" class="bg-green-600 hover:bg-green-700 text-white text-xs font-bold px-2.5 py-1 rounded">
+            <i class="fa-brands fa-whatsapp"></i> साझा करें
+          </a>
+        ` : ""}
+        ${canEditPin ? `
+          <button onclick="openPinPickerModal('${escape(sName)}')" class="bg-saffron-600 hover:bg-saffron-700 text-white text-xs font-bold px-2.5 py-1 rounded ml-auto">
+            <i class="fa-solid fa-location-dot"></i> ${hasCoords ? "पिन बदलें" : "लोकेशन सेट करें"}
+          </button>
+        ` : ""}
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+function focusShakhaOnMap(lat, lng) {
+  if (!nagarMapInstance) return;
+  nagarMapInstance.setView([lat, lng], 16);
+  document.getElementById('jodhpurNagarMap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function openPinPickerModal(shakhaEsc) {
+  const sName = unescape(shakhaEsc);
+  const course = (appData.courses || []).find(c => String(c.Shakha || "").trim() === sName);
+  const existingLat = course && !isNaN(parseFloat(course.Latitude)) ? parseFloat(course.Latitude) : JODHPUR_NAGAR_CENTER[0];
+  const existingLng = course && !isNaN(parseFloat(course.Longitude)) ? parseFloat(course.Longitude) : JODHPUR_NAGAR_CENTER[1];
+
+  document.getElementById('pinPickerShakha').value = sName;
+  document.getElementById('pinPickerShakhaTitle').textContent = sName;
+  document.getElementById('pinPickerDesc').value = course ? (course.Description || "") : "";
+  document.getElementById('pinPickerLat').value = existingLat.toFixed(6);
+  document.getElementById('pinPickerLng').value = existingLng.toFixed(6);
+
+  document.getElementById('pinPickerModal').classList.remove('hidden');
+
+  if (typeof L !== "undefined") {
+    setTimeout(() => {
+      if (!pinPickerMapInstance) {
+        pinPickerMapInstance = L.map('pinPickerMapCanvas').setView([existingLat, existingLng], 15);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '© OpenStreetMap'
+        }).addTo(pinPickerMapInstance);
+
+        L.polygon(JODHPUR_NAGAR_BOUNDARY, {
+          color: '#c2410c',
+          weight: 2,
+          dashArray: '5, 5',
+          fillOpacity: 0.05
+        }).addTo(pinPickerMapInstance);
+
+        pinPickerMarker = L.marker([existingLat, existingLng], { draggable: true }).addTo(pinPickerMapInstance);
+        pinPickerMarker.on('dragend', () => {
+          const pos = pinPickerMarker.getLatLng();
+          document.getElementById('pinPickerLat').value = pos.lat.toFixed(6);
+          document.getElementById('pinPickerLng').value = pos.lng.toFixed(6);
+        });
+
+        pinPickerMapInstance.on('click', (e) => {
+          pinPickerMarker.setLatLng(e.latlng);
+          document.getElementById('pinPickerLat').value = e.latlng.lat.toFixed(6);
+          document.getElementById('pinPickerLng').value = e.latlng.lng.toFixed(6);
+        });
+      } else {
+        pinPickerMapInstance.invalidateSize();
+        pinPickerMapInstance.setView([existingLat, existingLng], 15);
+        pinPickerMarker.setLatLng([existingLat, existingLng]);
+      }
+    }, 150);
+  }
+}
+
+function closePinPickerModal() {
+  document.getElementById('pinPickerModal').classList.add('hidden');
+}
+
+function captureCurrentGpsForPin() {
+  if (!navigator.geolocation) {
+    alert("आपके ब्राउज़र में GPS लोकेशन समर्थित नहीं है।");
+    return;
+  }
+  showNotice("आपकी वर्तमान GPS लोकेशन प्राप्त की जा रही है...", "info");
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      document.getElementById('pinPickerLat').value = lat.toFixed(6);
+      document.getElementById('pinPickerLng').value = lng.toFixed(6);
+      if (pinPickerMapInstance && pinPickerMarker) {
+        pinPickerMapInstance.setView([lat, lng], 16);
+        pinPickerMarker.setLatLng([lat, lng]);
+      }
+      hideNotice();
+    },
+    (err) => {
+      showNotice("GPS लोकेशन प्राप्त नहीं हो सकी: " + err.message, "error");
+    },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+async function submitShakhaPinLocation() {
+  const shakha = document.getElementById('pinPickerShakha').value.trim();
+  const latitude = parseFloat(document.getElementById('pinPickerLat').value);
+  const longitude = parseFloat(document.getElementById('pinPickerLng').value);
+  const description = document.getElementById('pinPickerDesc').value.trim();
+
+  if (isNaN(latitude) || isNaN(longitude)) {
+    alert("कृपया मानचित्र पर पिन चुनें या मान्य अक्षांश/देशांतर दर्ज करें।");
+    return;
+  }
+
+  const mapLink = `https://www.google.com/maps?q=${latitude},${longitude}`;
+  showNotice("शाखा की मानचित्र लोकेशन सुरक्षित की जा रही है...", "info");
+
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "updateShakhaLocation",
+        locationData: { shakha, latitude, longitude, mapLink, description },
+        authorId: currentUser.id
+      })
+    });
+    const resp = await res.json();
+    if (resp.success) {
+      showNotice(resp.message, "success");
+      closePinPickerModal();
+      loadDataFromBackend(false);
+    } else {
+      showNotice("त्रुटि: " + resp.error, "error");
+    }
+  } catch (err) {
+    showNotice("त्रुटि: " + err.message, "error");
+  }
+}
+
+// ==========================================
+// 11. SAMAY SARINI, ROUTINE & UNIFORM
 // ==========================================
 function renderSamaySarini() {
   const admin = isNagarAdmin();
@@ -2375,10 +3308,10 @@ async function saveStudentUniform(studentId, shakha) {
 }
 
 // ==========================================
-// 10. TAB & NOTICE HELPERS
+// 12. TAB & NOTICE HELPERS
 // ==========================================
 function switchTab(tabId) {
-  const tabs = ['attendance', 'events', 'analytics', 'directory', 'samay', 'routine', 'uniform', 'authorities', 'courses'];
+  const tabs = ['attendance', 'baithak', 'events', 'analytics', 'map', 'directory', 'samay', 'routine', 'uniform', 'authorities', 'courses'];
   tabs.forEach(t => {
     const sec = document.getElementById(`section-${t}`);
     const tabBtn = document.getElementById(`tab-${t}`);
@@ -2391,12 +3324,20 @@ function switchTab(tabId) {
   if (activeSec) activeSec.classList.remove('hidden');
   if (activeBtn) activeBtn.classList.add('tab-active');
 
+  if (tabId === 'baithak') {
+    renderBaithakAttendanceList();
+    renderBaithakAnalytics();
+  }
   if (tabId === 'events') {
     renderEventsFeed();
     renderYearlyCalendar();
   }
   if (tabId === 'analytics') renderAnalyticsDashboard();
-  if (tabId === 'directory') renderGatnayakSampark();
+  if (tabId === 'map') initOrRenderShakhaMap();
+  if (tabId === 'directory') {
+    renderDirectoryTable();
+    renderGatnayakSampark();
+  }
   if (tabId === 'samay') renderSamaySarini();
   if (tabId === 'authorities') {
     renderAuthorityTable();
@@ -2413,7 +3354,7 @@ function showNotice(msg, type) {
     'bg-orange-50 text-saffron-800 border-orange-200'
   }`;
   b.innerHTML = `<span><i class="fa-solid fa-circle-info mr-2"></i> ${msg}</span>
-                 <button onclick="hideNotice()" class="font-bold text-lg leading-none">&times;</button>`;
+                 <button onclick="hideNotice()" class="font-bold text-lg leading-none">×</button>`;
   b.classList.remove('hidden');
 }
 
