@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="RSS जोधपुर">
-  <title>RSS जोधपुर नगर - शाखा उपस्थिति, साप्ताहिक बैठक एवं प्रबंधन</title>
+  <title>RSS जोधपुर नगर - शाखा उपस्थिति, प्रवास एवं प्रबंधन</title>
   
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
@@ -56,7 +56,7 @@
           🚩
         </div>
         <h1 class="text-2xl font-bold text-stone-800">राष्ट्रीय स्वयंसेवक संघ</h1>
-        <p class="text-sm font-semibold text-saffron-700">जोधपुर नगर - शाखा उपस्थिति प्रणाली</p>
+        <p class="text-sm font-semibold text-saffron-700">जोधपुर नगर - शाखा उपस्थिति एवं प्रवास प्रणाली</p>
         <p class="text-xs text-stone-500 mt-1">केवल अधिकृत दायित्वधारी कार्यकर्ताओं हेतु</p>
       </div>
 
@@ -112,7 +112,7 @@
           <span class="text-2xl sm:text-3xl text-amber-200">🚩</span>
           <div>
             <h1 class="font-bold text-lg sm:text-2xl tracking-wide leading-tight">राष्ट्रीय स्वयंसेवक संघ</h1>
-            <p class="text-[11px] sm:text-xs text-orange-100">जोधपुर नगर - शाखा एवं कार्यक्रम प्रबंधन</p>
+            <p class="text-[11px] sm:text-xs text-orange-100">जोधपुर नगर - शाखा, प्रवास एवं कार्यक्रम प्रबंधन</p>
           </div>
         </div>
         
@@ -163,6 +163,9 @@
       <div class="max-w-7xl mx-auto px-2 flex space-x-1 sm:space-x-2 whitespace-nowrap text-sm font-semibold text-stone-600">
         <button onclick="switchTab('attendance')" id="tab-attendance" class="px-3 sm:px-4 py-3 tab-active flex items-center gap-2 rounded-t-lg">
           <i class="fa-solid fa-clipboard-user"></i> दैनिक उपस्थिति
+        </button>
+        <button onclick="switchTab('pravas')" id="tab-pravas" class="hidden px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg text-emerald-800">
+          <i class="fa-solid fa-route text-emerald-600"></i> शाखा प्रवास
         </button>
         <button onclick="switchTab('baithak')" id="tab-baithak" class="hidden px-3 sm:px-4 py-3 flex items-center gap-2 rounded-t-lg text-red-800">
           <i class="fa-solid fa-people-group"></i> साप्ताहिक बैठक
@@ -289,7 +292,220 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- 2. WEDNESDAY SAPTAHIK BAITHAK TAB (ADMINS 3, 4, 17 ONLY) -->
+      <!-- 2. SHAKHA PRAVAS TRACKING & P&L MONTHLY MATRIX TAB -->
+      <!-- ======================================================== -->
+      <section id="section-pravas" class="hidden space-y-5">
+        <!-- Header & Admin Authority Selector -->
+        <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-stone-800 flex items-center gap-2">
+              <i class="fa-solid fa-route text-emerald-700"></i> शाखा प्रवास पंजीयन एवं मासिक कैलेंडर मैट्रिक्स
+            </h2>
+            <p class="text-xs text-stone-500">
+              नगर एवं प्रवासी दायित्वधारियों द्वारा जोधपुर नगर की विभिन्न शाखाओं में किए गए दैनिक प्रवास का विवरण (हरा = प्रवास पूर्ण, लाल = अप्रवास)
+            </p>
+          </div>
+
+          <div id="pravasAdminFilterWrap" class="hidden flex flex-wrap items-center gap-2">
+            <label class="text-xs font-bold text-stone-700">दायित्वधारी देखें (Admin):</label>
+            <select id="pravasAdminAuthorityFilter" onchange="renderPravasModule()" class="border border-orange-300 rounded-lg px-3 py-1.5 bg-orange-50 font-semibold text-saffron-900 text-xs sm:text-sm">
+            </select>
+            <button onclick="exportPravasExcel()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3 py-1.5 rounded-lg text-xs shadow flex items-center gap-1 transition">
+              <i class="fa-solid fa-file-excel"></i> Excel रिपोर्ट
+            </button>
+          </div>
+        </div>
+
+        <!-- Pravas Entry Form Card -->
+        <div id="pravasFormCard" class="bg-white p-5 rounded-xl border border-orange-100 card-shadow">
+          <div class="flex flex-wrap items-center justify-between pb-3 mb-4 border-b border-orange-100 gap-2">
+            <h3 class="font-bold text-base text-stone-800 flex items-center gap-2">
+              <i class="fa-solid fa-pen-to-square text-saffron-600"></i> आज का शाखा प्रवास दर्ज करें (Pravas Entry Form)
+            </h3>
+            <span id="pravasActorBadge" class="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold px-3 py-1 rounded-full">
+              --
+            </span>
+          </div>
+
+          <form id="pravasEntryForm" onsubmit="event.preventDefault(); submitPravasEntry();" class="space-y-4 text-xs sm:text-sm">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label class="block font-bold text-stone-700 mb-1">प्रवास दिनांक (Date) *</label>
+                <input type="date" id="pravasDateInput" required class="w-full border border-orange-300 rounded-lg p-2.5 bg-orange-50/50 font-semibold text-stone-800 focus:ring-2 focus:ring-saffron-500">
+              </div>
+
+              <div class="sm:col-span-1 lg:col-span-2">
+                <label class="block font-bold text-stone-700 mb-1">प्रवासित शाखा चुनें (Visited Shakha) *</label>
+                <select id="pravasVisitedShakhaSelect" required class="w-full border border-orange-300 rounded-lg p-2.5 bg-orange-50/50 font-bold text-saffron-900 focus:ring-2 focus:ring-saffron-500">
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block font-bold text-stone-700 mb-1">प्रवास विवरण / विशेष टिप्पणी (Notes & Description)</label>
+              <textarea id="pravasNotesInput" rows="2" placeholder="उदा. शाखा संख्या, गणवेश स्थिति, शारीरिक/बौद्धिक स्तर, बैठक या आगामी कार्यक्रम हेतु विशेष सुझाव लिखें..." class="w-full border border-stone-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-saffron-500"></textarea>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-100">
+              <p class="text-[11px] text-stone-500">
+                <i class="fa-solid fa-circle-info text-saffron-600 mr-1"></i> एक ही दिन में एक से अधिक शाखाओं का प्रवास अलग-अलग दर्ज किया जा सकता है।
+              </p>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="sharePravasOnWhatsApp()" class="bg-green-600 hover:bg-green-700 text-white font-bold px-4 py-2 rounded-lg text-xs sm:text-sm shadow flex items-center gap-1.5 transition">
+                  <i class="fa-brands fa-whatsapp"></i> WhatsApp पर भेजें
+                </button>
+                <button type="submit" id="pravasSubmitBtn" class="bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-6 py-2 rounded-lg text-xs sm:text-sm shadow-md flex items-center gap-2 transition">
+                  <i class="fa-solid fa-cloud-arrow-up"></i> प्रवास सुरक्षित करें
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Whole Month Trading P&L-Style Pravas Matrix Card -->
+        <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-orange-100">
+            <div>
+              <h3 class="font-bold text-base text-stone-800 flex items-center gap-2">
+                <i class="fa-solid fa-table-cells text-emerald-700"></i> मासिक प्रवास कैलेंडर मैट्रिक्स (Monthly Pravas P&L View)
+              </h3>
+              <p class="text-xs text-stone-500" id="pravasMatrixSubtitle">पूरे माह के प्रवास दिवसों का दृश्य (किसी भी तिथि पर क्लिक कर विवरण देखें या प्रवास भरें)</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="shiftPravasMonth(-1)" class="bg-stone-100 hover:bg-stone-200 text-stone-700 px-2.5 py-1.5 rounded-lg text-xs font-bold border">
+                <i class="fa-solid fa-chevron-left"></i>
+              </button>
+              <select id="pravasMatrixMonthSelect" onchange="renderPravasModule()" class="border border-orange-300 rounded-lg px-2.5 py-1.5 bg-orange-50 font-bold text-saffron-900 text-xs sm:text-sm">
+                <option value="0">जनवरी (Jan)</option>
+                <option value="1">फ़रवरी (Feb)</option>
+                <option value="2">मार्च (Mar)</option>
+                <option value="3">अप्रैल (Apr)</option>
+                <option value="4">मई (May)</option>
+                <option value="5">जून (Jun)</option>
+                <option value="6">जुलाई (Jul)</option>
+                <option value="7">अगस्त (Aug)</option>
+                <option value="8">सितंबर (Sep)</option>
+                <option value="9">अक्टूबर (Oct)</option>
+                <option value="10">नवंबर (Nov)</option>
+                <option value="11">दिसंबर (Dec)</option>
+              </select>
+              <select id="pravasMatrixYearSelect" onchange="renderPravasModule()" class="border border-orange-300 rounded-lg px-2.5 py-1.5 bg-orange-50 font-bold text-saffron-900 text-xs sm:text-sm">
+                <option value="2025">2025</option>
+                <option value="2026" selected>2026</option>
+                <option value="2027">2027</option>
+              </select>
+              <button type="button" onclick="shiftPravasMonth(1)" class="bg-stone-100 hover:bg-stone-200 text-stone-700 px-2.5 py-1.5 rounded-lg text-xs font-bold border">
+                <i class="fa-solid fa-chevron-right"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Monthly P&L KPI Summary Strip -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+              <p class="text-[11px] font-bold text-emerald-800">प्रवास दिवस (Green Days)</p>
+              <p id="pravasKpiGreenDays" class="text-xl font-bold text-emerald-700 mt-0.5">0</p>
+            </div>
+            <div class="p-3 rounded-xl bg-rose-50 border border-rose-200">
+              <p class="text-[11px] font-bold text-rose-800">अप्रवास दिवस (Red Days)</p>
+              <p id="pravasKpiRedDays" class="text-xl font-bold text-rose-700 mt-0.5">0</p>
+            </div>
+            <div class="p-3 rounded-xl bg-orange-50 border border-orange-200">
+              <p class="text-[11px] font-bold text-saffron-900">प्रवास नियमितता (%)</p>
+              <p id="pravasKpiRate" class="text-xl font-bold text-saffron-800 mt-0.5">0%</p>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+              <p class="text-[11px] font-bold text-amber-900">कुल शाखा प्रवास (Visits)</p>
+              <p id="pravasKpiUniqueShakhas" class="text-xl font-bold text-amber-800 mt-0.5">0</p>
+            </div>
+          </div>
+
+          <!-- P&L Matrix Legend -->
+          <div class="flex flex-wrap items-center gap-4 text-xs font-semibold text-stone-600">
+            <span class="flex items-center gap-1.5">
+              <span class="w-4 h-4 rounded bg-emerald-600 inline-block shadow-sm"></span> प्रवास पूर्ण (Visited - Green)
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="w-4 h-4 rounded bg-rose-600 inline-block shadow-sm"></span> अप्रवास दिवस (No Entry - Red)
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="w-4 h-4 rounded bg-stone-100 border border-stone-300 inline-block"></span> आगामी तिथि (Upcoming)
+            </span>
+          </div>
+
+          <!-- Weekday Headers -->
+          <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] sm:text-xs font-bold text-stone-600 bg-stone-100 py-2 rounded-lg">
+            <div>रवि (Sun)</div>
+            <div>सोम (Mon)</div>
+            <div>मंगल (Tue)</div>
+            <div>बुध (Wed)</div>
+            <div>गुरु (Thu)</div>
+            <div>शुक्र (Fri)</div>
+            <div>शनि (Sat)</div>
+          </div>
+
+          <!-- 7-Column P&L Calendar Grid -->
+          <div id="pravasPnlMatrixGrid" class="grid grid-cols-7 gap-1.5 sm:gap-2">
+          </div>
+        </div>
+
+        <!-- Pravas Detailed Log & Notes Table -->
+        <div class="bg-white rounded-xl border border-orange-100 card-shadow overflow-hidden">
+          <div class="p-4 bg-orange-50/60 border-b border-orange-100 flex flex-wrap justify-between items-center gap-2">
+            <h3 class="font-bold text-stone-800 text-sm flex items-center gap-2">
+              <i class="fa-solid fa-clipboard-list text-saffron-600"></i> चयनित माह का प्रवास एवं टिप्पणी विवरण (Pravas Log & Notes)
+            </h3>
+            <span id="pravasLogCountBadge" class="text-xs bg-saffron-100 text-saffron-900 font-bold px-3 py-0.5 rounded-full">0 प्रविष्टियाँ</span>
+          </div>
+          <div class="overflow-x-auto max-h-96">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b sticky top-0">
+                <tr>
+                  <th class="p-2.5">दिनांक</th>
+                  <th class="p-2.5">दायित्वधारी</th>
+                  <th class="p-2.5">प्रवासित शाखा</th>
+                  <th class="p-2.5">विवरण / टिप्पणी (Notes)</th>
+                  <th class="p-2.5 text-center w-24">क्रिया</th>
+                </tr>
+              </thead>
+              <tbody id="pravasHistoryTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Admin (3, 4, 17) Nagar-Wide All Authorities Pravas Summary Card -->
+        <div id="adminPravasOverviewCard" class="hidden bg-white rounded-xl border border-orange-100 card-shadow overflow-hidden">
+          <div class="p-4 bg-red-50/70 border-b border-red-100 flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 class="font-bold text-stone-800 text-sm flex items-center gap-2">
+                <i class="fa-solid fa-users-viewfinder text-red-700"></i> समस्त प्रवासी दायित्वधारी मासिक सारांश (Admin 3, 4, 17 View)
+              </h3>
+              <p class="text-[11px] text-stone-500">चयनित माह में प्रत्येक प्रवासी दायित्वधारी के कुल प्रवास दिवस (Green), अप्रवास दिवस (Red) एवं भ्रमण की गई शाखाएं</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b">
+                <tr>
+                  <th class="p-2.5 text-center w-12">क्र.</th>
+                  <th class="p-2.5">दायित्वधारी का नाम</th>
+                  <th class="p-2.5">दायित्व</th>
+                  <th class="p-2.5 text-center text-emerald-700">प्रवास (Green)</th>
+                  <th class="p-2.5 text-center text-rose-700">अप्रवास (Red)</th>
+                  <th class="p-2.5">प्रवासित शाखाएं</th>
+                </tr>
+              </thead>
+              <tbody id="adminPravasOverviewTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- 3. WEDNESDAY SAPTAHIK BAITHAK TAB (ADMINS 3, 4, 17 ONLY) -->
       <!-- ======================================================== -->
       <section id="section-baithak" class="hidden space-y-5">
         <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-wrap items-center justify-between gap-3">
@@ -490,7 +706,7 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- 3. EVENTS & YEARLY CALENDAR TAB -->
+      <!-- 4. EVENTS & YEARLY CALENDAR TAB -->
       <!-- ======================================================== -->
       <section id="section-events" class="hidden space-y-5">
         <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-wrap items-center justify-between gap-3">
@@ -556,7 +772,7 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- 4. ANALYTICS & BAITHAK REPORTING TAB -->
+      <!-- 5. ANALYTICS & BAITHAK REPORTING TAB -->
       <!-- ======================================================== -->
       <section id="section-analytics" class="hidden space-y-5">
         <div class="bg-white p-4 rounded-xl border border-orange-100 card-shadow flex flex-wrap items-center justify-between gap-3">
@@ -712,7 +928,7 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- 5. JODHPUR NAGAR SHAKHA MAP TAB -->
+      <!-- 6. JODHPUR NAGAR SHAKHA MAP TAB -->
       <!-- ======================================================== -->
       <section id="section-map" class="hidden space-y-5">
         <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow space-y-4">
@@ -740,7 +956,7 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- 6. DIRECTORY & GATNAYAK SAMPARK TRACKER TAB -->
+      <!-- 7. DIRECTORY & GATNAYAK SAMPARK TRACKER TAB -->
       <!-- ======================================================== -->
       <section id="section-directory" class="hidden space-y-4">
         <div class="bg-white p-5 rounded-xl border border-orange-100 card-shadow space-y-4">
@@ -808,7 +1024,7 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- 7. SAMAY SARINI TAB -->
+      <!-- 8. SAMAY SARINI TAB -->
       <!-- ======================================================== -->
       <section id="section-samay" class="hidden space-y-4">
         <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
@@ -840,7 +1056,7 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- 8. DAILY ROUTINE TAB -->
+      <!-- 9. DAILY ROUTINE TAB -->
       <!-- ======================================================== -->
       <section id="section-routine" class="hidden space-y-4">
         <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
@@ -907,7 +1123,7 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- 9. UNIFORM TAB -->
+      <!-- 10. UNIFORM TAB -->
       <!-- ======================================================== -->
       <section id="section-uniform" class="hidden space-y-4">
         <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
@@ -946,17 +1162,70 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- 10. AUTHORITY, APP ACCESS DELEGATION, PIN & AUDIT LOG (3, 4, 17 ONLY) -->
+      <!-- 11. AUTHORITY CREATION, PRAVAS ACCESS, SUB-ADMIN, PIN & AUDIT LOG (3, 4, 17 ONLY) -->
       <!-- ======================================================== -->
       <section id="section-authorities" class="hidden space-y-5">
+
+        <!-- A. CREATE NEW AUTHORITY & MANAGE AUTHORITY-LEVEL PRAVAS ELIGIBILITY -->
+        <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow space-y-4">
+          <div class="flex flex-wrap items-center justify-between pb-3 border-b gap-2">
+            <div>
+              <h2 class="text-lg font-bold text-stone-800 flex items-center gap-2">
+                <i class="fa-solid fa-sitemap text-saffron-600"></i> नवीन दायित्व निर्माण एवं दायित्ववार प्रवास पात्रता (Authorities Master)
+              </h2>
+              <p class="text-xs text-stone-500">
+                भविष्य में आवश्यकतानुसार नया दायित्व जोड़ें अथवा किसी भी दायित्व को <strong>शाखा प्रवास (Pravas)</strong> में शामिल या पृथक करें (केवल 3, 4 व 17 हेतु)।
+              </p>
+            </div>
+            <span class="text-xs bg-emerald-100 text-emerald-900 font-bold px-3 py-1 rounded-full">
+              Dynamic Authority & Pravas Control
+            </span>
+          </div>
+
+          <form id="createAuthorityForm" onsubmit="event.preventDefault(); submitCreateAuthority();" class="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-orange-50/70 p-4 rounded-xl border border-orange-200 text-xs sm:text-sm">
+            <div class="sm:col-span-2">
+              <label class="block font-bold text-stone-700 mb-1">नए दायित्व का नाम (New Authority Name) *</label>
+              <input type="text" id="newAuthName" required placeholder="उदा. नगर शारीरिक प्रमुख / बस्ती पालक" class="w-full border rounded-lg p-2 bg-white">
+            </div>
+            <div>
+              <label class="block font-bold text-stone-700 mb-1">प्रवास में शामिल करें?</label>
+              <select id="newAuthPravasEligible" class="w-full border rounded-lg p-2 bg-white font-semibold">
+                <option value="Yes" selected>हाँ (Yes - प्रवास सक्रिय)</option>
+                <option value="No">नहीं (No - प्रवास नहीं)</option>
+              </select>
+            </div>
+            <div class="flex items-end">
+              <button type="submit" class="w-full bg-saffron-600 hover:bg-saffron-700 text-white font-bold px-4 py-2 rounded-lg shadow transition">
+                <i class="fa-solid fa-plus mr-1"></i> नया दायित्व बनाएं
+              </button>
+            </div>
+          </form>
+
+          <div class="overflow-x-auto max-h-64">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-stone-50 text-stone-600 font-bold border-b sticky top-0">
+                <tr>
+                  <th class="p-2.5 text-center w-16">ID</th>
+                  <th class="p-2.5">दायित्व का नाम (Authority Name)</th>
+                  <th class="p-2.5 text-center">प्रवास स्थिति (PravasEligible)</th>
+                  <th class="p-2.5 text-center w-44">प्रवास पात्रता बदलें</th>
+                </tr>
+              </thead>
+              <tbody id="authoritiesMasterTbody" class="divide-y divide-stone-100">
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- B. WORKER-LEVEL DAYITVA, SUB-ADMIN, PRAVAS ACCESS & PIN MANAGEMENT -->
         <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
           <div class="flex flex-wrap items-center justify-between pb-4 border-b gap-3">
             <div>
               <h2 class="text-lg font-bold text-stone-800 flex items-center gap-2">
-                <i class="fa-solid fa-user-shield text-red-700"></i> जोधपुर नगर - दायित्व, ऐप पहुँच (App Access) एवं PIN प्रबंधन
+                <i class="fa-solid fa-user-shield text-red-700"></i> कार्यकर्तावार दायित्व, प्रवास पहुँच, ऐप पहुँच एवं PIN प्रबंधन
               </h2>
               <p class="text-xs text-stone-500">
-                प्रशासक (दायित्व 3, 4 एवं 17) किसी भी कार्यकर्ता का दायित्व बदल सकते हैं, अनुपस्थिति की स्थिति में किसी स्वयंसेवक को अस्थायी उप-प्रशासक (Sub-Admin) एक्सेस दे सकते हैं, या PIN सेट कर सकते हैं।
+                किसी भी कार्यकर्ता का दायित्व बदलें, व्यक्तिगत रूप से <strong>प्रवास (Pravas)</strong> या <strong>अस्थायी उप-प्रशासक (Sub-Admin)</strong> एक्सेस प्रदान करें, या PIN सेट करें।
               </p>
             </div>
             <span class="text-xs bg-red-100 text-red-800 font-bold px-3 py-1 rounded-full">
@@ -980,6 +1249,7 @@
                   <th class="p-2.5">शाखा</th>
                   <th class="p-2.5">मोबाइल (Login ID)</th>
                   <th class="p-2.5 text-center">दायित्व बदलें</th>
+                  <th class="p-2.5 text-center">प्रवास पहुँच (Pravas)</th>
                   <th class="p-2.5 text-center">ऐप पहुँच (Sub-Admin)</th>
                   <th class="p-2.5 text-center">4-अंकीय PIN</th>
                 </tr>
@@ -990,7 +1260,7 @@
           </div>
         </div>
 
-        <!-- Activity Audit Log Viewer (30-Day Monthly Auto-Reset) -->
+        <!-- C. Activity Audit Log Viewer (30-Day Monthly Auto-Reset) -->
         <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
           <div class="flex flex-wrap items-center justify-between pb-3 border-b gap-2">
             <div>
@@ -1022,7 +1292,7 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- 11. SHAKHA MANAGEMENT TAB (ADMINS 3, 4, 17 ONLY) -->
+      <!-- 12. SHAKHA MANAGEMENT TAB (ADMINS 3, 4, 17 ONLY) -->
       <!-- ======================================================== -->
       <section id="section-courses" class="hidden space-y-4">
         <div class="bg-white p-6 rounded-xl border border-orange-100 card-shadow">
@@ -1070,7 +1340,7 @@
     <!-- Footer -->
     <footer class="bg-stone-900 text-stone-400 text-xs py-4 border-t border-stone-800 mt-auto">
       <div class="max-w-7xl mx-auto px-4 flex flex-wrap items-center justify-between gap-3">
-        <p>© राष्ट्रीय स्वयंसेवक संघ, जोधपुर नगर | संयुक्त नगर प्रतिवेदन: प्रतिदिन प्रातः 9:00 बजे के पश्चात (दायित्व 3, 4 व 17 हेतु)</p>
+        <p>© राष्ट्रीय स्वयंसेवक संघ, जोधपुर नगर | संयुक्त नगर प्रतिवेदन (दायित्व 3, 4 व 17 हेतु)</p>
         <div id="adminCombinedMailFooter" class="hidden flex items-center gap-3">
           <button onclick="triggerCombinedNagarMail()" class="bg-stone-800 hover:bg-stone-700 text-amber-300 border border-stone-700 px-3 py-1.5 rounded text-xs transition flex items-center gap-1.5 font-bold">
             <i class="fa-solid fa-envelope-circle-check"></i> संयुक्त नगर प्रतिवेदन अभी भेजें (3, 4 व 17 हेतु)
@@ -1561,7 +1831,7 @@
         <button onclick="closeRenameShakhaModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">×</button>
       </div>
 
-      <p class="text-xs text-stone-500 mb-3">नाम बदलने पर सभी स्वयंसेवक, उपस्थिति लॉग, गणवेश एवं समय सारिणी स्वतः नई शाखा में अद्यतित हो जाएंगे।</p>
+      <p class="text-xs text-stone-500 mb-3">नाम बदलने पर सभी स्वयंसेवक, उपस्थिति लॉग, प्रवास, गणवेश एवं समय सारिणी स्वतः नई शाखा में अद्यतित हो जाएंगे।</p>
 
       <form onsubmit="event.preventDefault(); submitRenameShakha();" class="space-y-3 text-sm">
         <input type="hidden" id="renameOldShakha">
