@@ -1,12 +1,13 @@
 // =========================================================================
-// CONFIGURATION: Deployed Google Apps Script Web App URL (Phase 3)
+// CONFIGURATION: Deployed Google Apps Script Web App URL (Pravas + Dynamic Authorities)
 // =========================================================================
-const API_URL = "https://script.google.com/macros/s/AKfycbwCUFwNIYyHikKKpWM5BN4NCpeDEZTUNDWDVu0OsjDg0w1TDPevu2Gv2uNc5VlFh02b4A/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbz0blFgHzZrKMqlxqnK9L6ShULjkvmKBa8AZp9v_wnqIV-gjmu1Va5DqY-mRPPEnb_bNw/exec";
 
 const OFFLINE_QUEUE_KEY = "rss_jodhpur_offline_attendance_v1";
 const INACTIVITY_LIMIT_MS = 10 * 60 * 1000; // 10 minutes continuous inactivity/background limit
 const ADMIN_ROLE_IDS = [3, 4, 17];
 const BAITHAK_EXCLUDED_ROLES = [0, 5, 6, 7];
+const PRAVAS_DEFAULT_EXCLUDED_ROLES = [0, 1, 2, 5, 6, 7];
 
 let currentUser = null;
 let appData = {
@@ -20,6 +21,7 @@ let appData = {
   todayAttendance: [],
   attendanceLogs: [],
   saptahikBaithak: [],
+  pravasLogs: [],
   events: [],
   auditLogs: []
 };
@@ -34,6 +36,7 @@ let pendingFlyerBase64 = "";
 let pendingFlyerMimeType = "";
 let deferredInstallPrompt = null;
 let birthdayShownThisSession = false;
+let initialTabRouted = false;
 
 // Battery Saver & Session Timers
 let clockIntervalId = null;
@@ -60,7 +63,7 @@ const PRASHIKSHAN_LABELS = {
   "Tritiya": "तृतीय वर्ष (Tritiya)"
 };
 
-// Jodhpur Nagar Approximate Boundary Polygon (Shastri Nagar, Sardarpura, Ratanada, Paota, Jalori Gate, Pratap Nagar)
+// Jodhpur Nagar Approximate Boundary Polygon
 const JODHPUR_NAGAR_CENTER = [26.2805, 73.0225];
 const JODHPUR_NAGAR_BOUNDARY = [
   [26.3120, 72.9920],
@@ -152,13 +155,11 @@ function stopActiveSessionTimers() {
 document.addEventListener('visibilitychange', () => {
   if (!currentUser) return;
   if (document.hidden) {
-    // Pause background timers immediately to prevent battery & screen-time drain
     if (clockIntervalId) {
       clearInterval(clockIntervalId);
       clockIntervalId = null;
     }
   } else {
-    // App brought back to foreground: check if 10+ minutes passed while inactive/backgrounded
     if (Date.now() - lastActivityTimestamp >= INACTIVITY_LIMIT_MS) {
       logoutUser(true);
     } else {
@@ -184,6 +185,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initAttendanceDatePicker();
   initAnalyticsDateRange();
   initBaithakDates();
+  initPravasDates();
   updateOfflineStatusBar();
 
   const savedSession = sessionStorage.getItem("rss_jodhpur_user");
@@ -223,7 +225,7 @@ function getPastIsoDate(daysAgo) {
 
 function getLatestWednesdayIsoIST() {
   const now = new Date();
-  const day = now.getDay(); // 0 = Sun, 3 = Wed
+  const day = now.getDay();
   const diff = (day >= 3) ? (day - 3) : (day + 4);
   const wed = new Date(now);
   wed.setDate(now.getDate() - diff);
@@ -269,6 +271,20 @@ function initBaithakDates() {
   }
 }
 
+function initPravasDates() {
+  const todayIso = getTodayIsoIST();
+  const pDate = document.getElementById('pravasDateInput');
+  if (pDate) {
+    pDate.value = todayIso;
+    pDate.max = todayIso;
+  }
+  const now = new Date();
+  const mSel = document.getElementById('pravasMatrixMonthSelect');
+  const ySel = document.getElementById('pravasMatrixYearSelect');
+  if (mSel) mSel.value = String(now.getMonth());
+  if (ySel) ySel.value = String(now.getFullYear());
+}
+
 // ==========================================
 // 1. 4-DIGIT PIN LOGIN, LOGOUT & SELF PIN CHANGE
 // ==========================================
@@ -294,8 +310,10 @@ function showLoginGate() {
 function enterAuthenticatedApp() {
   document.getElementById('loginGateScreen').classList.add('hidden');
   document.getElementById('authenticatedApp').classList.remove('hidden');
+  initialTabRouted = false;
   applyRolePermissionsUI();
   initAttendanceDatePicker();
+  initPravasDates();
   updateOfflineStatusBar();
   startActiveSessionTimers();
   loadDataFromBackend(true);
@@ -347,6 +365,7 @@ function logoutUser(isAutoTimeout = false) {
   sessionStorage.removeItem("rss_jodhpur_user");
   sessionStorage.removeItem("rss_jodhpur_last_active");
   currentUser = null;
+  initialTabRouted = false;
 
   const uidEl = document.getElementById('loginUserId');
   const pinEl = document.getElementById('loginPin');
@@ -420,28 +439,66 @@ function isNagarAdmin() {
   return currentUser.isAdmin === true || ADMIN_ROLE_IDS.includes(parseInt(currentUser.authority, 10));
 }
 
+function isShakhaSubAdminUser() {
+  if (!currentUser) return false;
+  if (isNagarAdmin()) return true;
+  if (currentUser.isSubAdmin === true) return true;
+  const auth = parseInt(currentUser.authority, 10);
+  const accessFlag = String(currentUser.appAccess || "").trim().toUpperCase();
+  if (accessFlag === "BLOCKED") return false;
+  return [1, 2].includes(auth) || accessFlag === "SUBADMIN";
+}
+
+function isPravasEligibleUser() {
+  if (!currentUser) return false;
+  if (currentUser.isPravasRole === true) return true;
+  const override = String(currentUser.pravasAccess || "").trim().toUpperCase();
+  if (override === "NO") return false;
+  if (override === "YES") return true;
+  const auth = parseInt(currentUser.authority, 10);
+  return !isNaN(auth) && !PRAVAS_DEFAULT_EXCLUDED_ROLES.includes(auth);
+}
+
 function hasAppAccess(user) {
   if (!user) return false;
-  if (user.canAccessApp === true || user.isAdmin === true) return true;
+  if (user.canAccessApp === true || user.isAdmin === true || user.isSubAdmin === true || user.isPravasRole === true) return true;
   const auth = parseInt(user.authority, 10);
   const accessFlag = String(user.appAccess || "").trim().toUpperCase();
+  const pravasFlag = String(user.pravasAccess || "").trim().toUpperCase();
   if (accessFlag === "BLOCKED") return false;
-  return [1, 2, 3, 4, 17].includes(auth) || accessFlag === "SUBADMIN";
+  return [1, 2, 3, 4, 17].includes(auth) || accessFlag === "SUBADMIN" || pravasFlag === "YES" || !PRAVAS_DEFAULT_EXCLUDED_ROLES.includes(auth);
 }
 
 function applyRolePermissionsUI() {
   const admin = isNagarAdmin();
+  const subAdmin = isShakhaSubAdminUser();
+  const pravasUser = isPravasEligibleUser();
+
   document.getElementById('currentUserName').textContent = currentUser.secondaryName || currentUser.name;
 
-  let badgeLabel = "शाखा उप-प्रशासक (Sub-Admin)";
+  let badgeLabel = currentUser.authorityName || "प्रवासी दायित्वधारी";
   if (admin) {
     badgeLabel = parseInt(currentUser.authority, 10) === 17 ? "मा. नगर संघचालक (Admin)" : "प्रशासक (Admin)";
   } else if (currentUser.isDelegatedSubAdmin) {
     badgeLabel = "अधिकृत उप-प्रशासक (Delegated)";
+  } else if (subAdmin) {
+    badgeLabel = "शाखा उप-प्रशासक (Sub-Admin)";
   }
 
   document.getElementById('currentUserRole').textContent = `${badgeLabel} • ${currentUser.shakha || "नगर"}`;
 
+  // Shakha-level tabs (only visible for Shakha Sub-Admins 1, 2, Delegated, or Admins 3, 4, 17)
+  const shakhaOnlyTabs = ['attendance', 'analytics', 'directory', 'samay', 'routine', 'uniform'];
+  shakhaOnlyTabs.forEach(t => {
+    const el = document.getElementById(`tab-${t}`);
+    if (el) el.classList.toggle('hidden', !subAdmin);
+  });
+
+  // Pravas tab (visible for all Pravas-eligible authorities + Admins 3, 4, 17)
+  const pravasTab = document.getElementById('tab-pravas');
+  if (pravasTab) pravasTab.classList.toggle('hidden', !(pravasUser || admin));
+
+  // Admin-only tabs (3, 4, 17)
   const baithakTab = document.getElementById('tab-baithak');
   if (baithakTab) baithakTab.classList.toggle('hidden', !admin);
 
@@ -450,13 +507,28 @@ function applyRolePermissionsUI() {
   document.getElementById('adminCombinedMailFooter').classList.toggle('hidden', !admin);
   document.getElementById('btnCreateYearlyEvent').classList.toggle('hidden', !admin);
 
+  // Events creation button only for Shakha Sub-Admins & Nagar Admins
+  const btnCreateEv = document.getElementById('btnCreateEventFlyer');
+  if (btnCreateEv) btnCreateEv.classList.toggle('hidden', !subAdmin);
+
   document.getElementById('directoryScopeDesc').textContent = admin
     ? "प्रशासक दृश्य: आप जोधपुर नगर की सभी शाखाओं के स्वयंसेवकों को देख, जोड़, संपादित या हटा सकते हैं।"
     : `उप-प्रशासक दृश्य: आप केवल "${currentUser.shakha}" शाखा के स्वयंसेवकों को देख व संपादित कर सकते हैं।`;
+
+  // Default tab routing on initial load:
+  // If user is Pravas-only (e.g., Nagar/Basti Pravas authority without Shakha Sub-Admin), open Pravas tab automatically
+  if (!initialTabRouted) {
+    initialTabRouted = true;
+    if (!subAdmin && pravasUser) {
+      switchTab('pravas');
+    } else {
+      switchTab('attendance');
+    }
+  }
 }
 
 // ==========================================
-// 2. DATA SYNC & IN-APP BIRTHDAY POPUP (NO EMAIL)
+// 2. DATA SYNC & IN-APP BIRTHDAY POPUP
 // ==========================================
 async function loadDataFromBackend(showLoading = false) {
   if (!currentUser) return;
@@ -471,6 +543,7 @@ async function loadDataFromBackend(showLoading = false) {
       if (!Array.isArray(appData.events)) appData.events = [];
       if (!Array.isArray(appData.auditLogs)) appData.auditLogs = [];
       if (!Array.isArray(appData.saptahikBaithak)) appData.saptahikBaithak = [];
+      if (!Array.isArray(appData.pravasLogs)) appData.pravasLogs = [];
 
       if (data.currentUser) {
         currentUser = data.currentUser;
@@ -481,7 +554,9 @@ async function loadDataFromBackend(showLoading = false) {
       }
       hideNotice();
       setupUI();
-      checkTodayBirthdaysPopup();
+      if (isShakhaSubAdminUser()) {
+        checkTodayBirthdaysPopup();
+      }
     } else {
       showNotice("त्रुटि: " + (data.error || "डेटा लोड नहीं हो सका"), "error");
     }
@@ -586,21 +661,27 @@ function closeBirthdayModal() {
 
 function setupUI() {
   populateDropdowns();
-  renderAttendanceList();
+  if (isShakhaSubAdminUser()) {
+    renderAttendanceList();
+    renderDirectoryTable();
+    renderGatnayakSampark();
+    renderSamaySarini();
+    renderUniformTable();
+    renderAnalyticsDashboard();
+  }
+  if (isPravasEligibleUser() || isNagarAdmin()) {
+    renderPravasModule();
+  }
   renderEventsFeed();
   renderYearlyCalendar();
-  renderDirectoryTable();
-  renderGatnayakSampark();
-  renderSamaySarini();
-  renderUniformTable();
   if (isNagarAdmin()) {
     renderBaithakAttendanceList();
     renderBaithakAnalytics();
+    renderAuthoritiesMasterTable();
     renderAuthorityTable();
     renderAuditLogTable();
     renderCourseTable();
   }
-  renderAnalyticsDashboard();
   renderShakhaMapList();
 }
 
@@ -639,6 +720,22 @@ function populateDropdowns() {
       el.value = currentUser.shakha.trim();
     }
   });
+
+  // Populate ALL Nagar Shakhas in the Pravas Visited Shakha Dropdown
+  const pravasShakhaEl = document.getElementById('pravasVisitedShakhaSelect');
+  if (pravasShakhaEl) {
+    const prevPravas = pravasShakhaEl.value;
+    pravasShakhaEl.innerHTML = '<option value="">-- प्रवास की गई शाखा चुनें --</option>';
+    (appData.courses || []).forEach(c => {
+      const sName = String(c.Shakha || "").trim();
+      if (!sName) return;
+      const opt = document.createElement('option');
+      opt.value = sName;
+      opt.textContent = `🚩 ${sName}`;
+      pravasShakhaEl.appendChild(opt);
+    });
+    if (prevPravas) pravasShakhaEl.value = prevPravas;
+  }
 
   ['dirShakhaFilter', 'authShakhaFilter'].forEach(id => {
     const el = document.getElementById(id);
@@ -710,7 +807,440 @@ function populateDropdowns() {
 }
 
 // ==========================================
-// 3. DAILY SHAKHA ATTENDANCE
+// 3. SHAKHA PRAVAS TRACKING & TRADING P&L MONTHLY MATRIX
+// ==========================================
+function isStudentPravasEligibleClient(st) {
+  const override = String(st.PravasAccess || "").trim().toUpperCase();
+  if (override === "NO") return false;
+  if (override === "YES") return true;
+  const roleId = parseInt(st.Responcibility, 10);
+  if (isNaN(roleId)) return false;
+
+  const authRow = (appData.authorities || []).find(a => parseInt(a.ID, 10) === roleId);
+  if (authRow && authRow.PravasEligible !== undefined && String(authRow.PravasEligible).trim() !== "") {
+    return String(authRow.PravasEligible).trim().toUpperCase() === "YES";
+  }
+  return !PRAVAS_DEFAULT_EXCLUDED_ROLES.includes(roleId);
+}
+
+function populatePravasAdminSelector() {
+  const wrap = document.getElementById('pravasAdminFilterWrap');
+  const sel = document.getElementById('pravasAdminAuthorityFilter');
+  if (!wrap || !sel) return;
+
+  if (!isNagarAdmin()) {
+    wrap.classList.add('hidden');
+    return;
+  }
+
+  wrap.classList.remove('hidden');
+  const prevVal = sel.value || String(currentUser.id);
+  sel.innerHTML = "";
+
+  const eligibleWorkers = (appData.students || []).filter(isStudentPravasEligibleClient);
+  // Ensure current admin is always present in dropdown
+  if (!eligibleWorkers.some(w => String(w.ID) === String(currentUser.id))) {
+    eligibleWorkers.unshift({
+      ID: currentUser.id,
+      "First Name": currentUser.firstName,
+      "Last Name": currentUser.lastName,
+      Responcibility: currentUser.authority,
+      Shakha: currentUser.shakha
+    });
+  }
+
+  eligibleWorkers.forEach(w => {
+    const opt = document.createElement('option');
+    opt.value = String(w.ID);
+    const fullName = `${w['First Name']} ${w['Last Name'] || ""}`.trim();
+    opt.textContent = `${fullName} — ${getRoleName(w.Responcibility)}`;
+    sel.appendChild(opt);
+  });
+
+  if (Array.from(sel.options).some(o => o.value === prevVal)) {
+    sel.value = prevVal;
+  } else {
+    sel.value = String(currentUser.id);
+  }
+}
+
+function shiftPravasMonth(delta) {
+  const mSel = document.getElementById('pravasMatrixMonthSelect');
+  const ySel = document.getElementById('pravasMatrixYearSelect');
+  if (!mSel || !ySel) return;
+
+  let m = parseInt(mSel.value, 10) + delta;
+  let y = parseInt(ySel.value, 10);
+
+  if (m < 0) {
+    m = 11;
+    y -= 1;
+  } else if (m > 11) {
+    m = 0;
+    y += 1;
+  }
+
+  if (!Array.from(ySel.options).some(o => parseInt(o.value, 10) === y)) {
+    const opt = document.createElement('option');
+    opt.value = String(y);
+    opt.textContent = String(y);
+    ySel.appendChild(opt);
+  }
+
+  mSel.value = String(m);
+  ySel.value = String(y);
+  renderPravasModule();
+}
+
+function selectPravasDayFromMatrix(isoDate) {
+  const todayIso = getTodayIsoIST();
+  if (isoDate > todayIso) return;
+
+  const dateInput = document.getElementById('pravasDateInput');
+  const formCard = document.getElementById('pravasFormCard');
+  if (dateInput && formCard && !formCard.classList.contains('hidden')) {
+    dateInput.value = isoDate;
+    // Check if there is an existing entry for currentUser on this date to pre-fill
+    const existing = (appData.pravasLogs || []).find(
+      p => String(p.ActorID).trim() === String(currentUser.id).trim() && normalizeClientDate(p.Date) === isoDate
+    );
+    const shakhaSel = document.getElementById('pravasVisitedShakhaSelect');
+    const notesBox = document.getElementById('pravasNotesInput');
+    if (existing) {
+      if (shakhaSel) shakhaSel.value = String(existing.VisitedShakha || "").trim();
+      if (notesBox) notesBox.value = String(existing.Notes || "").trim();
+    } else {
+      if (notesBox) notesBox.value = "";
+    }
+    formCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+function renderPravasModule() {
+  if (!currentUser) return;
+  const admin = isNagarAdmin();
+  const pravasUser = isPravasEligibleUser();
+  if (!admin && !pravasUser) return;
+
+  populatePravasAdminSelector();
+
+  // Determine which authority's monthly P&L matrix we are viewing
+  const adminSel = document.getElementById('pravasAdminAuthorityFilter');
+  const viewedActorId = (admin && adminSel && adminSel.value)
+    ? String(adminSel.value).trim()
+    : String(currentUser.id).trim();
+
+  // Show entry form only when viewing one's own Pravas (and user is Pravas-eligible)
+  const formCard = document.getElementById('pravasFormCard');
+  if (formCard) {
+    const showForm = pravasUser && (viewedActorId === String(currentUser.id).trim());
+    formCard.classList.toggle('hidden', !showForm);
+  }
+
+  const actorBadge = document.getElementById('pravasActorBadge');
+  if (actorBadge) {
+    actorBadge.textContent = `${currentUser.name} • ${currentUser.authorityName || getRoleName(currentUser.authority)}`;
+  }
+
+  const monthIdx = parseInt(document.getElementById('pravasMatrixMonthSelect')?.value || String(new Date().getMonth()), 10);
+  const yearNum = parseInt(document.getElementById('pravasMatrixYearSelect')?.value || String(new Date().getFullYear()), 10);
+  const monthPrefix = `${yearNum}-${String(monthIdx + 1).padStart(2, '0')}`;
+
+  const allLogs = appData.pravasLogs || [];
+  const actorMonthLogs = allLogs.filter(p =>
+    String(p.ActorID || "").trim() === viewedActorId &&
+    normalizeClientDate(p.Date).startsWith(monthPrefix)
+  );
+
+  // Group logs by date (yyyy-MM-dd)
+  const logsByDate = {};
+  actorMonthLogs.forEach(entry => {
+    const dt = normalizeClientDate(entry.Date);
+    if (!logsByDate[dt]) logsByDate[dt] = [];
+    logsByDate[dt].push(entry);
+  });
+
+  // Build Whole Month Trading P&L-Style Calendar Matrix
+  const grid = document.getElementById('pravasPnlMatrixGrid');
+  if (grid) {
+    grid.innerHTML = "";
+    const firstDayWeekday = new Date(yearNum, monthIdx, 1).getDay(); // 0 = Sun
+    const daysInMonth = new Date(yearNum, monthIdx + 1, 0).getDate();
+    const todayIso = getTodayIsoIST();
+
+    let greenDaysCount = 0;
+    let redDaysCount = 0;
+
+    // Empty offset cells before day 1
+    for (let blank = 0; blank < firstDayWeekday; blank++) {
+      const emptyCell = document.createElement('div');
+      emptyCell.className = "min-h-[68px] sm:min-h-[82px] rounded-lg bg-stone-50/50 border border-dashed border-stone-200";
+      grid.appendChild(emptyCell);
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const isoDate = `${yearNum}-${String(monthIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const dayEntries = logsByDate[isoDate] || [];
+      const isFuture = isoDate > todayIso;
+      const isToday = isoDate === todayIso;
+      const hasVisited = dayEntries.length > 0;
+
+      let cellClasses = "";
+      let statusTag = "";
+      let bodyHtml = "";
+
+      if (hasVisited) {
+        greenDaysCount++;
+        cellClasses = "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-sm cursor-pointer";
+        statusTag = `<span class="text-[9px] sm:text-[10px] bg-white/20 px-1.5 py-0.2 rounded font-bold">प्रवास ✓</span>`;
+        const shakhaNames = dayEntries.map(e => e.VisitedShakha).join(", ");
+        const hasNotes = dayEntries.some(e => String(e.Notes || "").trim() !== "");
+        bodyHtml = `
+          <p class="text-[10px] sm:text-[11px] font-bold leading-tight line-clamp-2 mt-1" title="${shakhaNames}">🚩 ${shakhaNames}</p>
+          ${hasNotes ? `<span class="text-[9px] text-emerald-100 mt-0.5 inline-block"><i class="fa-solid fa-note-sticky"></i> टिप्पणी</span>` : ""}
+        `;
+      } else if (!isFuture) {
+        redDaysCount++;
+        cellClasses = "bg-rose-600 hover:bg-rose-700 text-white border-rose-700 shadow-sm cursor-pointer";
+        statusTag = `<span class="text-[9px] sm:text-[10px] bg-black/20 px-1.5 py-0.2 rounded font-bold">अप्रवास</span>`;
+        bodyHtml = `<p class="text-[10px] text-rose-100 mt-1.5 font-semibold">प्रवास दर्ज नहीं</p>`;
+      } else {
+        cellClasses = "bg-stone-100 text-stone-400 border-stone-200 cursor-default";
+        statusTag = `<span class="text-[9px] text-stone-400">आगामी</span>`;
+        bodyHtml = "";
+      }
+
+      const cell = document.createElement('div');
+      cell.className = `min-h-[68px] sm:min-h-[82px] p-1.5 sm:p-2 rounded-lg border transition flex flex-col justify-between ${cellClasses} ${isToday ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`;
+      if (!isFuture) {
+        cell.onclick = () => selectPravasDayFromMatrix(isoDate);
+      }
+
+      cell.innerHTML = `
+        <div class="flex items-center justify-between gap-1">
+          <span class="font-bold text-xs sm:text-sm">${day}</span>
+          ${statusTag}
+        </div>
+        <div>${bodyHtml}</div>
+      `;
+      grid.appendChild(cell);
+    }
+
+    const elapsedDays = greenDaysCount + redDaysCount;
+    const ratePct = elapsedDays > 0 ? Math.round((greenDaysCount / elapsedDays) * 100) : 0;
+
+    document.getElementById('pravasKpiGreenDays').textContent = `${greenDaysCount} दिवस`;
+    document.getElementById('pravasKpiRedDays').textContent = `${redDaysCount} दिवस`;
+    document.getElementById('pravasKpiRate').textContent = `${ratePct}%`;
+    document.getElementById('pravasKpiUniqueShakhas').textContent = `${actorMonthLogs.length} प्रवास`;
+  }
+
+  // Render Pravas History & Notes Table for selected month
+  const tbody = document.getElementById('pravasHistoryTbody');
+  const countBadge = document.getElementById('pravasLogCountBadge');
+  if (tbody) {
+    const sortedLogs = [...actorMonthLogs].sort((a, b) => normalizeClientDate(b.Date).localeCompare(normalizeClientDate(a.Date)));
+    if (countBadge) countBadge.textContent = `${sortedLogs.length} प्रविष्टियाँ`;
+
+    tbody.innerHTML = "";
+    if (sortedLogs.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-stone-400">इस माह में कोई प्रवास प्रविष्टि दर्ज नहीं है।</td></tr>';
+    } else {
+      sortedLogs.forEach(item => {
+        const canDelete = admin || String(item.ActorID).trim() === String(currentUser.id).trim();
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-orange-50/40";
+        tr.innerHTML = `
+          <td class="p-2.5 font-bold text-stone-700 whitespace-nowrap">${formatDisplayDate(item.Date)}</td>
+          <td class="p-2.5">
+            <p class="font-bold text-stone-800">${item.Name || "-"}</p>
+            <p class="text-[11px] text-stone-500">${item.AuthorityName || ""}</p>
+          </td>
+          <td class="p-2.5">
+            <span class="bg-emerald-100 text-emerald-900 font-bold px-2.5 py-0.5 rounded text-xs">🚩 ${item.VisitedShakha}</span>
+          </td>
+          <td class="p-2.5 text-xs text-stone-700 whitespace-pre-line">${item.Notes || '<span class="text-stone-400 italic">कोई टिप्पणी नहीं</span>'}</td>
+          <td class="p-2.5 text-center">
+            ${canDelete ? `
+              <button onclick="deletePravasEntryById(${item.PravasID})" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-2.5 py-1 rounded border border-rose-200 transition">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            ` : '-'}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+  }
+
+  // Render Admin Nagar-Wide All Authorities Pravas Overview Table (Admins 3, 4, 17)
+  const adminCard = document.getElementById('adminPravasOverviewCard');
+  const adminTbody = document.getElementById('adminPravasOverviewTbody');
+  if (adminCard && adminTbody) {
+    adminCard.classList.toggle('hidden', !admin);
+    if (admin) {
+      const todayIso = getTodayIsoIST();
+      const daysInMonth = new Date(yearNum, monthIdx + 1, 0).getDate();
+      let elapsedDaysInMonth = 0;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${yearNum}-${String(monthIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        if (iso <= todayIso) elapsedDaysInMonth++;
+      }
+
+      const eligibleWorkers = (appData.students || []).filter(isStudentPravasEligibleClient);
+      adminTbody.innerHTML = "";
+
+      eligibleWorkers.forEach((w, idx) => {
+        const wLogs = allLogs.filter(p =>
+          String(p.ActorID || "").trim() === String(w.ID).trim() &&
+          normalizeClientDate(p.Date).startsWith(monthPrefix)
+        );
+        const greenSet = new Set(wLogs.map(l => normalizeClientDate(l.Date)));
+        const greenCount = greenSet.size;
+        const redCount = Math.max(0, elapsedDaysInMonth - greenCount);
+        const visitedList = Array.from(new Set(wLogs.map(l => l.VisitedShakha))).join(", ") || "-";
+
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-orange-50/40 cursor-pointer";
+        tr.onclick = () => {
+          if (adminSel) {
+            adminSel.value = String(w.ID);
+            renderPravasModule();
+          }
+        };
+        tr.innerHTML = `
+          <td class="p-2.5 text-center font-bold text-stone-500">${idx + 1}</td>
+          <td class="p-2.5 font-bold text-stone-800">${w['First Name']} ${w['Last Name'] || ""}</td>
+          <td class="p-2.5 text-xs font-semibold text-saffron-900">${getRoleName(w.Responcibility)}</td>
+          <td class="p-2.5 text-center"><span class="bg-emerald-100 text-emerald-800 font-bold px-2.5 py-0.5 rounded-full text-xs">${greenCount}</span></td>
+          <td class="p-2.5 text-center"><span class="bg-rose-100 text-rose-800 font-bold px-2.5 py-0.5 rounded-full text-xs">${redCount}</span></td>
+          <td class="p-2.5 text-xs text-stone-600">${visitedList}</td>
+        `;
+        adminTbody.appendChild(tr);
+      });
+    }
+  }
+}
+
+async function submitPravasEntry() {
+  const dateVal = document.getElementById('pravasDateInput').value;
+  const visitedShakha = document.getElementById('pravasVisitedShakhaSelect').value;
+  const notes = document.getElementById('pravasNotesInput').value.trim();
+
+  if (!visitedShakha) {
+    alert("कृपया प्रवास की गई शाखा का चयन करें।");
+    return;
+  }
+
+  const btn = document.getElementById('pravasSubmitBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> सहेजा जा रहा है...';
+  showNotice("शाखा प्रवास विवरण सुरक्षित किया जा रहा है...", "info");
+
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "savePravas",
+        pravasData: {
+          date: dateVal,
+          visitedShakha: visitedShakha,
+          notes: notes
+        },
+        authorId: currentUser.id
+      })
+    });
+    const resp = await res.json();
+    if (resp.success) {
+      showNotice(resp.message, "success");
+      document.getElementById('pravasNotesInput').value = "";
+      loadDataFromBackend(false);
+    } else {
+      showNotice("त्रुटि: " + resp.error, "error");
+    }
+  } catch (err) {
+    showNotice("त्रुटि: " + err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> प्रवास सुरक्षित करें';
+  }
+}
+
+async function deletePravasEntryById(pravasId) {
+  if (!confirm("क्या आप सचमुच इस प्रवास प्रविष्टि को हटाना चाहते हैं?")) return;
+  showNotice("प्रवास प्रविष्टि हटाई जा रही है...", "info");
+
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "deletePravas",
+        pravasId: pravasId,
+        authorId: currentUser.id
+      })
+    });
+    const resp = await res.json();
+    if (resp.success) {
+      showNotice(resp.message, "success");
+      loadDataFromBackend(false);
+    } else {
+      showNotice("त्रुटि: " + resp.error, "error");
+    }
+  } catch (err) {
+    showNotice("त्रुटि: " + err.message, "error");
+  }
+}
+
+function sharePravasOnWhatsApp() {
+  const dateVal = document.getElementById('pravasDateInput').value || getTodayIsoIST();
+  const visitedShakha = document.getElementById('pravasVisitedShakhaSelect').value || "-";
+  const notes = document.getElementById('pravasNotesInput').value.trim();
+
+  let msg = `🚩 *राष्ट्रीय स्वयंसेवक संघ - जोधपुर नगर*\n` +
+    `*शाखा प्रवास प्रतिवेदन*\n` +
+    `👤 *प्रवासी अधिकारी:* ${currentUser.name} (${currentUser.authorityName || getRoleName(currentUser.authority)})\n` +
+    `📅 *दिनांक:* ${formatDisplayDate(dateVal)}\n` +
+    `📍 *प्रवासित शाखा:* ${visitedShakha}\n`;
+
+  if (notes) msg += `📝 *विवरण / टिप्पणी:* ${notes}`;
+
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
+}
+
+function exportPravasExcel() {
+  if (!isNagarAdmin()) return;
+  if (typeof XLSX === "undefined") {
+    alert("Excel लाइब्रेरी लोड हो रही है, कृपया कुछ सेकंड बाद पुनः प्रयास करें।");
+    return;
+  }
+
+  const monthIdx = parseInt(document.getElementById('pravasMatrixMonthSelect')?.value || String(new Date().getMonth()), 10);
+  const yearNum = parseInt(document.getElementById('pravasMatrixYearSelect')?.value || String(new Date().getFullYear()), 10);
+  const monthPrefix = `${yearNum}-${String(monthIdx + 1).padStart(2, '0')}`;
+
+  const monthLogs = (appData.pravasLogs || []).filter(p => normalizeClientDate(p.Date).startsWith(monthPrefix));
+
+  const logRows = monthLogs.map((p, idx) => ({
+    "Sr_No": idx + 1,
+    "Date": formatDisplayDate(p.Date),
+    "Authority_Name": p.Name || "",
+    "Dayitva": p.AuthorityName || "",
+    "Home_Shakha": p.HomeShakha || "",
+    "Visited_Shakha": p.VisitedShakha || "",
+    "Notes": p.Notes || "",
+    "Time": p.Time || ""
+  }));
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(logRows), "Pravas_Logs");
+  XLSX.writeFile(wb, `RSS_Jodhpur_Pravas_${monthPrefix}.xlsx`);
+  showNotice("शाखा प्रवास की Excel (.xlsx) रिपोर्ट डाउनलोड हो गई है।", "success");
+}
+
+// ==========================================
+// 4. DAILY SHAKHA ATTENDANCE
 // ==========================================
 function renderAttendanceList() {
   const selectedShakha = document.getElementById('attendanceShakhaSelect').value || currentUser.shakha;
@@ -992,7 +1522,7 @@ async function triggerCombinedNagarMail() {
 }
 
 // ==========================================
-// 4. WEDNESDAY SAPTAHIK BAITHAK (ADMINS 3, 4, 17 ONLY)
+// 5. WEDNESDAY SAPTAHIK BAITHAK (ADMINS 3, 4, 17 ONLY)
 // ==========================================
 function switchBaithakSubView(viewName) {
   const isMark = viewName === 'mark';
@@ -1217,7 +1747,6 @@ function renderBaithakAnalytics() {
   if (kpiAvg) kpiAvg.textContent = avgPresent;
   if (kpiRate) kpiRate.textContent = `${avgRate}%`;
 
-  // Summary Table per expected authority
   const tbody = document.getElementById('baithakSummaryTbody');
   if (tbody) {
     tbody.innerHTML = "";
@@ -1245,7 +1774,6 @@ function renderBaithakAnalytics() {
     });
   }
 
-  // Chart 1: Attendance per Wednesday Date
   const c1El = document.getElementById('baithakChart1');
   if (c1El) {
     if (baithakChart1Instance) baithakChart1Instance.destroy();
@@ -1274,7 +1802,6 @@ function renderBaithakAnalytics() {
     });
   }
 
-  // Chart 2: Attendance % by Authority Role
   const c2El = document.getElementById('baithakChart2');
   if (c2El) {
     if (baithakChart2Instance) baithakChart2Instance.destroy();
@@ -1326,7 +1853,6 @@ function exportBaithakExcel() {
   const { fromDate, toDate, expectedList, logs, meetingDates } = getFilteredBaithakData();
   const totalMeetings = meetingDates.length;
 
-  // Sheet 1: Summary
   const summaryRows = expectedList.map((st, idx) => {
     const attendedDates = new Set(
       logs.filter(l => String(l.ID || "").trim() === String(st.ID).trim()).map(l => normalizeClientDate(l.Date))
@@ -1348,7 +1874,6 @@ function exportBaithakExcel() {
     };
   });
 
-  // Sheet 2: Datewise Availability Matrix (P / A)
   const matrixRows = expectedList.map((st, idx) => {
     const row = {
       "Sr_No": idx + 1,
@@ -1376,7 +1901,7 @@ function exportBaithakExcel() {
 }
 
 // ==========================================
-// 5. EVENTS, FLYERS & YEARLY CALENDAR + WHATSAPP SHARE
+// 6. EVENTS, FLYERS & YEARLY CALENDAR + WHATSAPP SHARE
 // ==========================================
 function switchEventSubView(viewName) {
   const isFlyers = viewName === 'flyers';
@@ -1599,6 +2124,7 @@ function renderEventsFeed() {
 
   const filterVal = document.getElementById('eventShakhaFilter').value || "ALL";
   const admin = isNagarAdmin();
+  const subAdmin = isShakhaSubAdminUser();
 
   let list = [...(appData.events || [])];
 
@@ -1626,7 +2152,7 @@ function renderEventsFeed() {
   grid.innerHTML = "";
   list.forEach(ev => {
     const isYearly = ev.Category === "YEARLY_CALENDAR";
-    const canManage = admin || (!isYearly && String(ev.TargetShakhas || "").trim() === currentUser.shakha.trim());
+    const canManage = admin || (subAdmin && !isYearly && String(ev.TargetShakhas || "").trim() === currentUser.shakha.trim());
     const targetBadge = (ev.TargetShakhas === "ALL" || ev.Scope === "NAGAR")
       ? '<span class="bg-red-100 text-red-800 text-[11px] font-bold px-2.5 py-0.5 rounded-full">समस्त जोधपुर नगर</span>'
       : `<span class="bg-orange-100 text-saffron-900 text-[11px] font-bold px-2.5 py-0.5 rounded-full">${ev.TargetShakhas}</span>`;
@@ -1829,8 +2355,96 @@ function formatDisplayDate(isoStr) {
 }
 
 // ==========================================
-// 6. AUTHORITY, SUB-ADMIN DELEGATION, PIN & AUDIT LOG (ADMINS 3, 4, 17)
+// 7. DYNAMIC AUTHORITY CREATION, PRAVAS ACCESS, SUB-ADMIN, PIN & AUDIT LOG (ADMINS 3, 4, 17)
 // ==========================================
+function renderAuthoritiesMasterTable() {
+  if (!isNagarAdmin()) return;
+  const tbody = document.getElementById('authoritiesMasterTbody');
+  if (!tbody) return;
+  tbody.innerHTML = "";
+
+  (appData.authorities || []).forEach(a => {
+    const roleId = parseInt(a.ID, 10);
+    const eligible = String(a.PravasEligible || "").trim().toUpperCase() === "YES" ||
+      (String(a.PravasEligible || "").trim() === "" && !PRAVAS_DEFAULT_EXCLUDED_ROLES.includes(roleId));
+
+    const tr = document.createElement('tr');
+    tr.className = "hover:bg-orange-50/40";
+    tr.innerHTML = `
+      <td class="p-2.5 text-center font-bold text-stone-500">${roleId}</td>
+      <td class="p-2.5 font-bold text-stone-800">${a.Name}</td>
+      <td class="p-2.5 text-center">
+        ${eligible
+          ? '<span class="bg-emerald-100 text-emerald-800 font-bold px-2.5 py-0.5 rounded-full text-xs">सक्रिय (Yes)</span>'
+          : '<span class="bg-stone-100 text-stone-500 font-semibold px-2.5 py-0.5 rounded-full text-xs">निष्क्रिय (No)</span>'}
+      </td>
+      <td class="p-2.5 text-center">
+        <button onclick="toggleAuthorityPravasStatus(${roleId}, '${eligible ? "No" : "Yes"}')" class="${eligible ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200' : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'} border text-xs font-bold px-3 py-1 rounded transition">
+          ${eligible ? 'प्रवास बंद करें' : 'प्रवास सक्रिय करें'}
+        </button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+async function submitCreateAuthority() {
+  if (!isNagarAdmin()) return;
+  const name = document.getElementById('newAuthName').value.trim();
+  const pravasEligible = document.getElementById('newAuthPravasEligible').value;
+  if (!name) return;
+
+  showNotice("नया दायित्व सुरक्षित किया जा रहा है...", "info");
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "createAuthority",
+        authorityData: { name, pravasEligible },
+        authorId: currentUser.id
+      })
+    });
+    const resp = await res.json();
+    if (resp.success) {
+      showNotice(resp.message, "success");
+      document.getElementById('createAuthorityForm').reset();
+      loadDataFromBackend(false);
+    } else {
+      showNotice("त्रुटि: " + resp.error, "error");
+    }
+  } catch (err) {
+    showNotice("त्रुटि: " + err.message, "error");
+  }
+}
+
+async function toggleAuthorityPravasStatus(roleId, newStatus) {
+  if (!isNagarAdmin()) return;
+  showNotice("दायित्व की प्रवास पात्रता अपडेट की जा रही है...", "info");
+
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "toggleAuthorityPravas",
+        roleId: roleId,
+        pravasEligible: newStatus,
+        authorId: currentUser.id
+      })
+    });
+    const resp = await res.json();
+    if (resp.success) {
+      showNotice(resp.message, "success");
+      loadDataFromBackend(false);
+    } else {
+      showNotice("त्रुटि: " + resp.error, "error");
+    }
+  } catch (err) {
+    showNotice("त्रुटि: " + err.message, "error");
+  }
+}
+
 function renderAuthorityTable() {
   if (!isNagarAdmin()) return;
 
@@ -1855,10 +2469,17 @@ function renderAuthorityTable() {
     const currentRole = parseInt(st.Responcibility, 10);
     const currentPin = String(st.PIN || "5555").trim();
     const currentAccess = String(st.AppAccess || "").trim().toUpperCase();
+    const currentPravasAccess = String(st.PravasAccess || "").trim().toUpperCase();
 
     const optionsHtml = appData.authorities.map(a =>
       `<option value="${a.ID}" ${parseInt(a.ID, 10) === currentRole ? 'selected' : ''}>${a.Name} (${a.ID})</option>`
     ).join("");
+
+    const pravasOptionsHtml = `
+      <option value="" ${currentPravasAccess === "" ? "selected" : ""}>डिफ़ॉल्ट (दायित्व अनुसार)</option>
+      <option value="YES" ${currentPravasAccess === "YES" ? "selected" : ""}>प्रवास सक्रिय (YES)</option>
+      <option value="NO" ${currentPravasAccess === "NO" ? "selected" : ""}>प्रवास बंद (NO)</option>
+    `;
 
     const accessOptionsHtml = `
       <option value="" ${currentAccess === "" ? "selected" : ""}>डिफ़ॉल्ट (दायित्व अनुसार)</option>
@@ -1880,6 +2501,16 @@ function renderAuthorityTable() {
           </select>
           <button onclick="saveNewAuthority(${st.ID})" class="bg-saffron-600 hover:bg-saffron-700 text-white text-xs font-bold px-2.5 py-1 rounded transition">
             सहेजें
+          </button>
+        </div>
+      </td>
+      <td class="p-2.5 text-center">
+        <div class="flex items-center justify-center gap-1">
+          <select id="pravas-select-${st.ID}" class="border border-stone-300 rounded px-2 py-1 text-xs ${currentPravasAccess === 'YES' ? 'bg-emerald-50 border-emerald-400 font-bold text-emerald-900' : 'bg-white'}">
+            ${pravasOptionsHtml}
+          </select>
+          <button onclick="saveUserPravasAccess(${st.ID})" class="bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold px-2.5 py-1 rounded transition">
+            प्रवास
           </button>
         </div>
       </td>
@@ -1919,6 +2550,34 @@ async function saveNewAuthority(targetStudentId) {
         action: "changeAuthority",
         targetStudentId: targetStudentId,
         newAuthority: newAuthority,
+        authorId: currentUser.id
+      })
+    });
+    const resp = await res.json();
+    if (resp.success) {
+      showNotice(resp.message, "success");
+      loadDataFromBackend(false);
+    } else {
+      showNotice("त्रुटि: " + resp.error, "error");
+    }
+  } catch (err) {
+    showNotice("त्रुटि: " + err.message, "error");
+  }
+}
+
+async function saveUserPravasAccess(targetStudentId) {
+  if (!isNagarAdmin()) return;
+  const pravasAccess = document.getElementById(`pravas-select-${targetStudentId}`).value;
+
+  showNotice("प्रवास पहुँच अद्यतित की जा रही है...", "info");
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "setUserPravasAccess",
+        targetStudentId: targetStudentId,
+        pravasAccess: pravasAccess,
         authorId: currentUser.id
       })
     });
@@ -2021,7 +2680,7 @@ function renderAuditLogTable() {
 }
 
 // ==========================================
-// 7. SHAKHA MANAGEMENT: ADD, RENAME, DELETE (ADMINS 3, 4, 17)
+// 8. SHAKHA MANAGEMENT: ADD, RENAME, DELETE (ADMINS 3, 4, 17)
 // ==========================================
 function renderCourseTable() {
   if (!isNagarAdmin()) return;
@@ -2150,7 +2809,7 @@ async function removeShakha(shakhaNameEsc) {
 }
 
 // ==========================================
-// 8. DIRECTORY & GATNAYAK 3+ DAYS ABSENTEE SAMPARK TRACKER
+// 9. DIRECTORY & GATNAYAK 3+ DAYS ABSENTEE SAMPARK TRACKER
 // ==========================================
 function switchDirectorySubView(viewName) {
   const isAll = viewName === 'all';
@@ -2500,7 +3159,7 @@ async function submitStudentAdd() {
 }
 
 // ==========================================
-// 9. ANALYTICS, CUSTOM DATE-RANGE FILTER & EXCEL (.XLSX) REPORT
+// 10. ANALYTICS, CUSTOM DATE-RANGE FILTER & EXCEL (.XLSX) REPORT
 // ==========================================
 function changeAnalyticsTimeframe(tf) {
   currentAnalyticsTimeframe = tf;
@@ -2759,7 +3418,6 @@ function downloadBaithakCsvReport() {
     return;
   }
 
-  // Fallback CSV if SheetJS is blocked offline
   let csv = "\uFEFFID,Name,Shakha,Responsibility,Prashikshan,Phone,Attended_Days,Total_Shakha_Days,Regularity_Pct,Ganvesh_Complete\n";
   shakhaStudents.forEach(st => {
     const email = String(st.Email || "").trim().toLowerCase();
@@ -2852,7 +3510,7 @@ function renderAnalyticsCharts(stats, fromStr, toStr) {
 }
 
 // ==========================================
-// 10. JODHPUR NAGAR SHAKHA MAP (LEAFLET.JS)
+// 11. JODHPUR NAGAR SHAKHA MAP (LEAFLET.JS)
 // ==========================================
 function initOrRenderShakhaMap() {
   if (typeof L === "undefined") return;
@@ -2867,7 +3525,6 @@ function initOrRenderShakhaMap() {
       attribution: '© OpenStreetMap contributors'
     }).addTo(nagarMapInstance);
 
-    // Draw Jodhpur Nagar Boundary Polygon
     L.polygon(JODHPUR_NAGAR_BOUNDARY, {
       color: '#c2410c',
       weight: 3,
@@ -2930,6 +3587,7 @@ function renderShakhaMapList() {
   if (!container) return;
 
   const admin = isNagarAdmin();
+  const subAdmin = isShakhaSubAdminUser();
   container.innerHTML = "";
 
   (appData.courses || []).forEach(c => {
@@ -2939,7 +3597,7 @@ function renderShakhaMapList() {
     const lng = parseFloat(c.Longitude);
     const hasCoords = !isNaN(lat) && !isNaN(lng);
     const gMapUrl = c.MapLink || (hasCoords ? `https://www.google.com/maps?q=${lat},${lng}` : "");
-    const canEditPin = admin || (currentUser && currentUser.shakha === sName);
+    const canEditPin = admin || (subAdmin && currentUser && currentUser.shakha === sName);
 
     const waText = hasCoords
       ? encodeURIComponent(`🚩 *राष्ट्रीय स्वयंसेवक संघ - जोधपुर नगर*\n*शाखा:* ${sName}\n📍 *स्थान:* ${sDesc || "जोधपुर नगर"}\n🗺️ *Google Maps लोकेशन:* ${gMapUrl}`)
@@ -3106,7 +3764,7 @@ async function submitShakhaPinLocation() {
 }
 
 // ==========================================
-// 11. SAMAY SARINI, ROUTINE & UNIFORM
+// 12. SAMAY SARINI, ROUTINE & UNIFORM
 // ==========================================
 function renderSamaySarini() {
   const admin = isNagarAdmin();
@@ -3308,10 +3966,10 @@ async function saveStudentUniform(studentId, shakha) {
 }
 
 // ==========================================
-// 12. TAB & NOTICE HELPERS
+// 13. TAB & NOTICE HELPERS
 // ==========================================
 function switchTab(tabId) {
-  const tabs = ['attendance', 'baithak', 'events', 'analytics', 'map', 'directory', 'samay', 'routine', 'uniform', 'authorities', 'courses'];
+  const tabs = ['attendance', 'pravas', 'baithak', 'events', 'analytics', 'map', 'directory', 'samay', 'routine', 'uniform', 'authorities', 'courses'];
   tabs.forEach(t => {
     const sec = document.getElementById(`section-${t}`);
     const tabBtn = document.getElementById(`tab-${t}`);
@@ -3324,6 +3982,9 @@ function switchTab(tabId) {
   if (activeSec) activeSec.classList.remove('hidden');
   if (activeBtn) activeBtn.classList.add('tab-active');
 
+  if (tabId === 'pravas') {
+    renderPravasModule();
+  }
   if (tabId === 'baithak') {
     renderBaithakAttendanceList();
     renderBaithakAnalytics();
@@ -3340,6 +4001,7 @@ function switchTab(tabId) {
   }
   if (tabId === 'samay') renderSamaySarini();
   if (tabId === 'authorities') {
+    renderAuthoritiesMasterTable();
     renderAuthorityTable();
     renderAuditLogTable();
   }
