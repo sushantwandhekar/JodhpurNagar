@@ -1,9 +1,10 @@
 // =========================================================================
-// CONFIGURATION: Deployed Google Apps Script Web App URL (Pravas + Dynamic Authorities)
+// CONFIGURATION: Deployed Google Apps Script Web App URL (Phase 2 Optimized)
 // =========================================================================
-const API_URL = "https://script.google.com/macros/s/AKfycbz0blFgHzZrKMqlxqnK9L6ShULjkvmKBa8AZp9v_wnqIV-gjmu1Va5DqY-mRPPEnb_bNw/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzJEFGCcU2YmFScc2wJED2wXDX0QzgCRSOMQQeyapblpgkax3jkb5Kor00J4ZVbwu0LRA/exec";
 
 const OFFLINE_QUEUE_KEY = "rss_jodhpur_offline_attendance_v1";
+const APPDATA_CACHE_PREFIX = "rss_jodhpur_appdata_v2_";
 const INACTIVITY_LIMIT_MS = 10 * 60 * 1000; // 10 minutes continuous inactivity/background limit
 const ADMIN_ROLE_IDS = [3, 4, 17];
 const BAITHAK_EXCLUDED_ROLES = [0, 5, 6, 7];
@@ -12,6 +13,7 @@ const PRAVAS_DEFAULT_EXCLUDED_ROLES = [0, 1, 2, 5, 6, 7];
 let currentUser = null;
 let appData = {
   todayDate: "",
+  isPartialLogs: true,
   students: [],
   courses: [],
   authorities: [],
@@ -37,6 +39,7 @@ let pendingFlyerMimeType = "";
 let deferredInstallPrompt = null;
 let birthdayShownThisSession = false;
 let initialTabRouted = false;
+let isFetchingArchive = false;
 
 // Battery Saver & Session Timers
 let clockIntervalId = null;
@@ -74,6 +77,123 @@ const JODHPUR_NAGAR_BOUNDARY = [
   [26.2540, 72.9880],
   [26.2840, 72.9760]
 ];
+
+// ==========================================
+// UTILITY: DEBOUNCE, LOCAL CACHE & LAZY LOADERS
+// ==========================================
+function debounce(fn, delay = 150) {
+  let timer = null;
+  return function(...args) {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => fn.apply(this, args), delay);
+  };
+}
+
+function getAppDataCacheKey(userId) {
+  return `${APPDATA_CACHE_PREFIX}${String(userId || "").trim()}`;
+}
+
+function saveAppDataSnapshot(userId, dataObj) {
+  if (!userId || !dataObj) return;
+  try {
+    localStorage.setItem(getAppDataCacheKey(userId), JSON.stringify(dataObj));
+  } catch (e) {
+    // Ignore storage quota errors
+  }
+}
+
+function loadAppDataSnapshot(userId) {
+  if (!userId) return null;
+  try {
+    const raw = localStorage.getItem(getAppDataCacheKey(userId));
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function clearAppDataSnapshot(userId) {
+  if (!userId) return;
+  try {
+    localStorage.removeItem(getAppDataCacheKey(userId));
+  } catch (e) {}
+}
+
+function normalizeAppDataPayload(data) {
+  const normalized = Object.assign({}, data);
+  if (!Array.isArray(normalized.students)) normalized.students = [];
+  if (!Array.isArray(normalized.courses)) normalized.courses = [];
+  if (!Array.isArray(normalized.authorities)) normalized.authorities = [];
+  if (!Array.isArray(normalized.routines)) normalized.routines = [];
+  if (!Array.isArray(normalized.uniforms)) normalized.uniforms = [];
+  if (!Array.isArray(normalized.samaySarini)) normalized.samaySarini = [];
+  if (!Array.isArray(normalized.todayAttendance)) normalized.todayAttendance = [];
+  if (!Array.isArray(normalized.attendanceLogs)) normalized.attendanceLogs = [];
+  if (!Array.isArray(normalized.saptahikBaithak)) normalized.saptahikBaithak = [];
+  if (!Array.isArray(normalized.pravasLogs)) normalized.pravasLogs = [];
+  if (!Array.isArray(normalized.events)) normalized.events = [];
+  if (!Array.isArray(normalized.auditLogs)) normalized.auditLogs = [];
+  return normalized;
+}
+
+// On-Demand Dynamic Loaders for SheetJS and Leaflet (used when deferred in index.html)
+function ensureSheetJsLoaded() {
+  if (typeof XLSX !== "undefined") return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-lazy="sheetjs"]');
+    if (existing) {
+      existing.addEventListener('load', resolve);
+      existing.addEventListener('error', reject);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = "https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js";
+    script.setAttribute('data-lazy', 'sheetjs');
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
+
+function ensureLeafletLoaded() {
+  if (typeof L !== "undefined") return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    if (!document.querySelector('link[data-lazy="leaflet-css"]')) {
+      const link = document.createElement('link');
+      link.rel = "stylesheet";
+      link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+      link.setAttribute('data-lazy', 'leaflet-css');
+      document.head.appendChild(link);
+    }
+    const existing = document.querySelector('script[data-lazy="leaflet-js"]');
+    if (existing) {
+      existing.addEventListener('load', resolve);
+      existing.addEventListener('error', reject);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    script.setAttribute('data-lazy', 'leaflet-js');
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
+
+function setupDebouncedSearchInputs() {
+  const bindings = [
+    { id: 'studentSearchInput', handler: renderAttendanceList },
+    { id: 'baithakSearchInput', handler: renderBaithakAttendanceList },
+    { id: 'dirSearchInput', handler: renderDirectoryTable },
+    { id: 'authSearchInput', handler: renderAuthorityTable }
+  ];
+  bindings.forEach(({ id, handler }) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.removeAttribute('oninput');
+    el.addEventListener('input', debounce(handler, 150));
+  });
+}
 
 // ==========================================
 // PWA SERVICE WORKER & INSTALL PROMPT
@@ -186,6 +306,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initAnalyticsDateRange();
   initBaithakDates();
   initPravasDates();
+  setupDebouncedSearchInputs();
   updateOfflineStatusBar();
 
   const savedSession = sessionStorage.getItem("rss_jodhpur_user");
@@ -199,7 +320,7 @@ window.addEventListener('DOMContentLoaded', () => {
       }
       if (parsed && hasAppAccess(parsed)) {
         currentUser = parsed;
-        enterAuthenticatedApp();
+        enterAuthenticatedApp(false);
         return;
       }
     } catch (e) {
@@ -286,7 +407,7 @@ function initPravasDates() {
 }
 
 // ==========================================
-// 1. 4-DIGIT PIN LOGIN, LOGOUT & SELF PIN CHANGE
+// 1. SINGLE-CALL 4-DIGIT PIN LOGIN, LOGOUT & SELF PIN CHANGE
 // ==========================================
 function togglePinVisibility() {
   const input = document.getElementById('loginPin');
@@ -307,7 +428,7 @@ function showLoginGate() {
   document.getElementById('authenticatedApp').classList.add('hidden');
 }
 
-function enterAuthenticatedApp() {
+function enterAuthenticatedApp(skipNetworkFetch = false) {
   document.getElementById('loginGateScreen').classList.add('hidden');
   document.getElementById('authenticatedApp').classList.remove('hidden');
   initialTabRouted = false;
@@ -316,7 +437,19 @@ function enterAuthenticatedApp() {
   initPravasDates();
   updateOfflineStatusBar();
   startActiveSessionTimers();
-  loadDataFromBackend(true);
+
+  // Instant Stale-While-Revalidate render from localStorage snapshot
+  const cachedData = loadAppDataSnapshot(currentUser.id);
+  if (cachedData && cachedData.success) {
+    appData = normalizeAppDataPayload(cachedData);
+    setupUI();
+    if (!skipNetworkFetch) {
+      // Silently revalidate in background without blocking the UI
+      loadDataFromBackend(false);
+    }
+  } else if (!skipNetworkFetch) {
+    loadDataFromBackend(true);
+  }
 }
 
 async function handleLoginSubmit() {
@@ -346,7 +479,20 @@ async function handleLoginSubmit() {
       birthdayShownThisSession = false;
       sessionStorage.setItem("rss_jodhpur_user", JSON.stringify(currentUser));
       sessionStorage.setItem("rss_jodhpur_last_active", String(Date.now()));
-      enterAuthenticatedApp();
+
+      // Single-Call Login: consume bundled initialData directly if returned by Phase 1 Code.gs
+      if (resp.initialData && resp.initialData.success) {
+        appData = normalizeAppDataPayload(resp.initialData);
+        saveAppDataSnapshot(currentUser.id, appData);
+        enterAuthenticatedApp(true);
+        hideNotice();
+        setupUI();
+        if (isShakhaSubAdminUser()) {
+          checkTodayBirthdaysPopup();
+        }
+      } else {
+        enterAuthenticatedApp(false);
+      }
     } else {
       errBanner.textContent = resp.error || "लॉगिन विफल हुआ।";
       errBanner.classList.remove('hidden');
@@ -362,6 +508,9 @@ async function handleLoginSubmit() {
 
 function logoutUser(isAutoTimeout = false) {
   stopActiveSessionTimers();
+  if (currentUser && currentUser.id) {
+    clearAppDataSnapshot(currentUser.id);
+  }
   sessionStorage.removeItem("rss_jodhpur_user");
   sessionStorage.removeItem("rss_jodhpur_last_active");
   currentUser = null;
@@ -487,18 +636,15 @@ function applyRolePermissionsUI() {
 
   document.getElementById('currentUserRole').textContent = `${badgeLabel} • ${currentUser.shakha || "नगर"}`;
 
-  // Shakha-level tabs (only visible for Shakha Sub-Admins 1, 2, Delegated, or Admins 3, 4, 17)
   const shakhaOnlyTabs = ['attendance', 'analytics', 'directory', 'samay', 'routine', 'uniform'];
   shakhaOnlyTabs.forEach(t => {
     const el = document.getElementById(`tab-${t}`);
     if (el) el.classList.toggle('hidden', !subAdmin);
   });
 
-  // Pravas tab (visible for all Pravas-eligible authorities + Admins 3, 4, 17)
   const pravasTab = document.getElementById('tab-pravas');
   if (pravasTab) pravasTab.classList.toggle('hidden', !(pravasUser || admin));
 
-  // Admin-only tabs (3, 4, 17)
   const baithakTab = document.getElementById('tab-baithak');
   if (baithakTab) baithakTab.classList.toggle('hidden', !admin);
 
@@ -507,7 +653,6 @@ function applyRolePermissionsUI() {
   document.getElementById('adminCombinedMailFooter').classList.toggle('hidden', !admin);
   document.getElementById('btnCreateYearlyEvent').classList.toggle('hidden', !admin);
 
-  // Events creation button only for Shakha Sub-Admins & Nagar Admins
   const btnCreateEv = document.getElementById('btnCreateEventFlyer');
   if (btnCreateEv) btnCreateEv.classList.toggle('hidden', !subAdmin);
 
@@ -515,8 +660,6 @@ function applyRolePermissionsUI() {
     ? "प्रशासक दृश्य: आप जोधपुर नगर की सभी शाखाओं के स्वयंसेवकों को देख, जोड़, संपादित या हटा सकते हैं।"
     : `उप-प्रशासक दृश्य: आप केवल "${currentUser.shakha}" शाखा के स्वयंसेवकों को देख व संपादित कर सकते हैं।`;
 
-  // Default tab routing on initial load:
-  // If user is Pravas-only (e.g., Nagar/Basti Pravas authority without Shakha Sub-Admin), open Pravas tab automatically
   if (!initialTabRouted) {
     initialTabRouted = true;
     if (!subAdmin && pravasUser) {
@@ -528,22 +671,20 @@ function applyRolePermissionsUI() {
 }
 
 // ==========================================
-// 2. DATA SYNC & IN-APP BIRTHDAY POPUP
+// 2. DATA SYNC, ARCHIVE LOADER & IN-APP BIRTHDAY POPUP
 // ==========================================
-async function loadDataFromBackend(showLoading = false) {
+async function loadDataFromBackend(showLoading = false, includeArchive = false) {
   if (!currentUser) return;
   if (showLoading) showNotice("Google Sheet से ताज़ा डेटा लोड हो रहा है...", "info");
 
   try {
-    const res = await fetch(`${API_URL}?action=getInitialData&authorId=${encodeURIComponent(currentUser.id)}&_t=${Date.now()}`);
+    const archiveParam = includeArchive ? "&includeArchive=true" : "";
+    const res = await fetch(`${API_URL}?action=getInitialData&authorId=${encodeURIComponent(currentUser.id)}${archiveParam}&_t=${Date.now()}`);
     const data = await res.json();
 
     if (data && data.success) {
-      appData = data;
-      if (!Array.isArray(appData.events)) appData.events = [];
-      if (!Array.isArray(appData.auditLogs)) appData.auditLogs = [];
-      if (!Array.isArray(appData.saptahikBaithak)) appData.saptahikBaithak = [];
-      if (!Array.isArray(appData.pravasLogs)) appData.pravasLogs = [];
+      appData = normalizeAppDataPayload(data);
+      saveAppDataSnapshot(currentUser.id, appData);
 
       if (data.currentUser) {
         currentUser = data.currentUser;
@@ -552,16 +693,33 @@ async function loadDataFromBackend(showLoading = false) {
         applyRolePermissionsUI();
         initAttendanceDatePicker();
       }
-      hideNotice();
+      if (showLoading) hideNotice();
       setupUI();
       if (isShakhaSubAdminUser()) {
         checkTodayBirthdaysPopup();
       }
-    } else {
+    } else if (showLoading) {
       showNotice("त्रुटि: " + (data.error || "डेटा लोड नहीं हो सका"), "error");
     }
   } catch (err) {
-    showNotice("नेटवर्क त्रुटि: " + err.message, "error");
+    if (showLoading) {
+      showNotice("नेटवर्क त्रुटि: " + err.message, "error");
+    }
+  }
+}
+
+async function ensureArchiveLogsIfNeeded(fromDateIso) {
+  if (!appData.isPartialLogs || isFetchingArchive || !fromDateIso) return;
+  const cutoff120 = getPastIsoDate(115);
+  if (fromDateIso < cutoff120) {
+    isFetchingArchive = true;
+    showNotice("120 दिनों से पुराने ऐतिहासिक रिकॉर्ड लोड किए जा रहे हैं...", "info");
+    try {
+      await loadDataFromBackend(false, true);
+      hideNotice();
+    } finally {
+      isFetchingArchive = false;
+    }
   }
 }
 
@@ -721,7 +879,6 @@ function populateDropdowns() {
     }
   });
 
-  // Populate ALL Nagar Shakhas in the Pravas Visited Shakha Dropdown
   const pravasShakhaEl = document.getElementById('pravasVisitedShakhaSelect');
   if (pravasShakhaEl) {
     const prevPravas = pravasShakhaEl.value;
@@ -838,7 +995,6 @@ function populatePravasAdminSelector() {
   sel.innerHTML = "";
 
   const eligibleWorkers = (appData.students || []).filter(isStudentPravasEligibleClient);
-  // Ensure current admin is always present in dropdown
   if (!eligibleWorkers.some(w => String(w.ID) === String(currentUser.id))) {
     eligibleWorkers.unshift({
       ID: currentUser.id,
@@ -889,7 +1045,9 @@ function shiftPravasMonth(delta) {
 
   mSel.value = String(m);
   ySel.value = String(y);
-  renderPravasModule();
+
+  const monthIsoStart = `${y}-${String(m + 1).padStart(2, '0')}-01`;
+  ensureArchiveLogsIfNeeded(monthIsoStart).then(() => renderPravasModule());
 }
 
 function selectPravasDayFromMatrix(isoDate) {
@@ -900,7 +1058,6 @@ function selectPravasDayFromMatrix(isoDate) {
   const formCard = document.getElementById('pravasFormCard');
   if (dateInput && formCard && !formCard.classList.contains('hidden')) {
     dateInput.value = isoDate;
-    // Check if there is an existing entry for currentUser on this date to pre-fill
     const existing = (appData.pravasLogs || []).find(
       p => String(p.ActorID).trim() === String(currentUser.id).trim() && normalizeClientDate(p.Date) === isoDate
     );
@@ -924,13 +1081,11 @@ function renderPravasModule() {
 
   populatePravasAdminSelector();
 
-  // Determine which authority's monthly P&L matrix we are viewing
   const adminSel = document.getElementById('pravasAdminAuthorityFilter');
   const viewedActorId = (admin && adminSel && adminSel.value)
     ? String(adminSel.value).trim()
     : String(currentUser.id).trim();
 
-  // Show entry form only when viewing one's own Pravas (and user is Pravas-eligible)
   const formCard = document.getElementById('pravasFormCard');
   if (formCard) {
     const showForm = pravasUser && (viewedActorId === String(currentUser.id).trim());
@@ -952,7 +1107,6 @@ function renderPravasModule() {
     normalizeClientDate(p.Date).startsWith(monthPrefix)
   );
 
-  // Group logs by date (yyyy-MM-dd)
   const logsByDate = {};
   actorMonthLogs.forEach(entry => {
     const dt = normalizeClientDate(entry.Date);
@@ -960,18 +1114,16 @@ function renderPravasModule() {
     logsByDate[dt].push(entry);
   });
 
-  // Build Whole Month Trading P&L-Style Calendar Matrix
   const grid = document.getElementById('pravasPnlMatrixGrid');
   if (grid) {
     grid.innerHTML = "";
-    const firstDayWeekday = new Date(yearNum, monthIdx, 1).getDay(); // 0 = Sun
+    const firstDayWeekday = new Date(yearNum, monthIdx, 1).getDay();
     const daysInMonth = new Date(yearNum, monthIdx + 1, 0).getDate();
     const todayIso = getTodayIsoIST();
 
     let greenDaysCount = 0;
     let redDaysCount = 0;
 
-    // Empty offset cells before day 1
     for (let blank = 0; blank < firstDayWeekday; blank++) {
       const emptyCell = document.createElement('div');
       emptyCell.className = "min-h-[68px] sm:min-h-[82px] rounded-lg bg-stone-50/50 border border-dashed border-stone-200";
@@ -1035,7 +1187,6 @@ function renderPravasModule() {
     document.getElementById('pravasKpiUniqueShakhas').textContent = `${actorMonthLogs.length} प्रवास`;
   }
 
-  // Render Pravas History & Notes Table for selected month
   const tbody = document.getElementById('pravasHistoryTbody');
   const countBadge = document.getElementById('pravasLogCountBadge');
   if (tbody) {
@@ -1073,7 +1224,6 @@ function renderPravasModule() {
     }
   }
 
-  // Render Admin Nagar-Wide All Authorities Pravas Overview Table (Admins 3, 4, 17)
   const adminCard = document.getElementById('adminPravasOverviewCard');
   const adminTbody = document.getElementById('adminPravasOverviewTbody');
   if (adminCard && adminTbody) {
@@ -1153,9 +1303,21 @@ async function submitPravasEntry() {
     });
     const resp = await res.json();
     if (resp.success) {
+      // Optimistic in-memory update without full sheet reload
+      if (resp.savedEntry) {
+        const idx = (appData.pravasLogs || []).findIndex(
+          p => String(p.PravasID).trim() === String(resp.savedEntry.PravasID).trim()
+        );
+        if (idx >= 0) {
+          appData.pravasLogs[idx] = resp.savedEntry;
+        } else {
+          appData.pravasLogs.push(resp.savedEntry);
+        }
+        saveAppDataSnapshot(currentUser.id, appData);
+      }
       showNotice(resp.message, "success");
       document.getElementById('pravasNotesInput').value = "";
-      loadDataFromBackend(false);
+      renderPravasModule();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -1183,8 +1345,12 @@ async function deletePravasEntryById(pravasId) {
     });
     const resp = await res.json();
     if (resp.success) {
+      appData.pravasLogs = (appData.pravasLogs || []).filter(
+        p => String(p.PravasID).trim() !== String(pravasId).trim()
+      );
+      saveAppDataSnapshot(currentUser.id, appData);
       showNotice(resp.message, "success");
-      loadDataFromBackend(false);
+      renderPravasModule();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -1209,10 +1375,12 @@ function sharePravasOnWhatsApp() {
   window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
 }
 
-function exportPravasExcel() {
+async function exportPravasExcel() {
   if (!isNagarAdmin()) return;
-  if (typeof XLSX === "undefined") {
-    alert("Excel लाइब्रेरी लोड हो रही है, कृपया कुछ सेकंड बाद पुनः प्रयास करें।");
+  try {
+    await ensureSheetJsLoaded();
+  } catch (e) {
+    alert("Excel लाइब्रेरी लोड नहीं हो सकी। कृपया इंटरनेट जांचें।");
     return;
   }
 
@@ -1240,7 +1408,7 @@ function exportPravasExcel() {
 }
 
 // ==========================================
-// 4. DAILY SHAKHA ATTENDANCE
+// 4. DAILY SHAKHA ATTENDANCE (OPTIMISTIC STATE)
 // ==========================================
 function renderAttendanceList() {
   const selectedShakha = document.getElementById('attendanceShakhaSelect').value || currentUser.shakha;
@@ -1450,8 +1618,18 @@ async function submitAttendance() {
     });
     const resp = await res.json();
     if (resp.success) {
+      // Optimistic in-memory update for (shakha, targetDate)
+      appData.attendanceLogs = (appData.attendanceLogs || []).filter(
+        a => !(String(a.Shakha || "").trim().toLowerCase() === shakha.trim().toLowerCase() && normalizeClientDate(a.Date) === targetDate)
+      );
+      const newRows = Array.isArray(resp.savedRecords)
+        ? resp.savedRecords
+        : records.map(r => ({ ID: r.name, Email: r.email, Shakha: shakha, Date: targetDate, Time: "" }));
+      appData.attendanceLogs.push(...newRows);
+      saveAppDataSnapshot(currentUser.id, appData);
+
       showNotice(resp.message, "success");
-      loadDataFromBackend(false);
+      renderAttendanceList();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -1671,8 +1849,27 @@ async function submitSaptahikBaithak() {
     });
     const resp = await res.json();
     if (resp.success) {
+      appData.saptahikBaithak = (appData.saptahikBaithak || []).filter(
+        r => normalizeClientDate(r.Date) !== targetDate
+      );
+      const savedList = Array.isArray(resp.savedRecords)
+        ? resp.savedRecords
+        : records.map(r => ({
+            ID: r.id,
+            Name: r.name,
+            Email: r.email,
+            Shakha: r.shakha,
+            AuthorityID: r.authorityId,
+            AuthorityName: r.authorityName,
+            Date: targetDate,
+            Time: ""
+          }));
+      appData.saptahikBaithak.push(...savedList);
+      saveAppDataSnapshot(currentUser.id, appData);
+
       showNotice(resp.message, "success");
-      loadDataFromBackend(false);
+      renderBaithakAttendanceList();
+      renderBaithakAnalytics();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -1775,7 +1972,7 @@ function renderBaithakAnalytics() {
   }
 
   const c1El = document.getElementById('baithakChart1');
-  if (c1El) {
+  if (c1El && typeof Chart !== "undefined") {
     if (baithakChart1Instance) baithakChart1Instance.destroy();
     const labels = meetingDates.map(d => formatDisplayDate(d));
     const counts = meetingDates.map(d => {
@@ -1803,7 +2000,7 @@ function renderBaithakAnalytics() {
   }
 
   const c2El = document.getElementById('baithakChart2');
-  if (c2El) {
+  if (c2El && typeof Chart !== "undefined") {
     if (baithakChart2Instance) baithakChart2Instance.destroy();
     const roleGroups = {};
     expectedList.forEach(st => {
@@ -1843,10 +2040,12 @@ function renderBaithakAnalytics() {
   }
 }
 
-function exportBaithakExcel() {
+async function exportBaithakExcel() {
   if (!isNagarAdmin()) return;
-  if (typeof XLSX === "undefined") {
-    alert("Excel लाइब्रेरी लोड हो रही है, कृपया कुछ सेकंड बाद पुनः प्रयास करें।");
+  try {
+    await ensureSheetJsLoaded();
+  } catch (e) {
+    alert("Excel लाइब्रेरी लोड नहीं हो सकी। कृपया इंटरनेट जांचें।");
     return;
   }
 
@@ -2300,8 +2499,11 @@ async function deleteEventById(eventId) {
     });
     const resp = await res.json();
     if (resp.success) {
+      appData.events = (appData.events || []).filter(e => String(e.EventID).trim() !== String(eventId).trim());
+      saveAppDataSnapshot(currentUser.id, appData);
       showNotice(resp.message, "success");
-      loadDataFromBackend(false);
+      renderEventsFeed();
+      renderYearlyCalendar();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -2326,8 +2528,11 @@ async function triggerEventMailNow(eventId) {
     });
     const resp = await res.json();
     if (resp.success) {
+      const targetEv = (appData.events || []).find(e => String(e.EventID).trim() === String(eventId).trim());
+      if (targetEv) targetEv.ReminderSent = "Yes";
+      saveAppDataSnapshot(currentUser.id, appData);
       showNotice(resp.message, "success");
-      loadDataFromBackend(false);
+      renderEventsFeed();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -2407,9 +2612,15 @@ async function submitCreateAuthority() {
     });
     const resp = await res.json();
     if (resp.success) {
+      if (resp.newAuthority) {
+        appData.authorities.push(resp.newAuthority);
+        saveAppDataSnapshot(currentUser.id, appData);
+      }
       showNotice(resp.message, "success");
       document.getElementById('createAuthorityForm').reset();
-      loadDataFromBackend(false);
+      populateDropdowns();
+      renderAuthoritiesMasterTable();
+      renderAuthorityTable();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -2435,8 +2646,13 @@ async function toggleAuthorityPravasStatus(roleId, newStatus) {
     });
     const resp = await res.json();
     if (resp.success) {
+      const targetAuth = (appData.authorities || []).find(a => parseInt(a.ID, 10) === parseInt(roleId, 10));
+      if (targetAuth) targetAuth.PravasEligible = newStatus;
+      saveAppDataSnapshot(currentUser.id, appData);
+
       showNotice(resp.message, "success");
-      loadDataFromBackend(false);
+      renderAuthoritiesMasterTable();
+      renderPravasModule();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -2555,8 +2771,14 @@ async function saveNewAuthority(targetStudentId) {
     });
     const resp = await res.json();
     if (resp.success) {
+      const targetSt = (appData.students || []).find(s => String(s.ID).trim() === String(targetStudentId).trim());
+      if (targetSt) targetSt.Responcibility = parseInt(newAuthority, 10);
+      saveAppDataSnapshot(currentUser.id, appData);
+
       showNotice(resp.message, "success");
-      loadDataFromBackend(false);
+      renderAuthorityTable();
+      renderDirectoryTable();
+      renderPravasModule();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -2583,8 +2805,13 @@ async function saveUserPravasAccess(targetStudentId) {
     });
     const resp = await res.json();
     if (resp.success) {
+      const targetSt = (appData.students || []).find(s => String(s.ID).trim() === String(targetStudentId).trim());
+      if (targetSt) targetSt.PravasAccess = pravasAccess;
+      saveAppDataSnapshot(currentUser.id, appData);
+
       showNotice(resp.message, "success");
-      loadDataFromBackend(false);
+      renderAuthorityTable();
+      renderPravasModule();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -2611,8 +2838,12 @@ async function saveUserAppAccess(targetStudentId) {
     });
     const resp = await res.json();
     if (resp.success) {
+      const targetSt = (appData.students || []).find(s => String(s.ID).trim() === String(targetStudentId).trim());
+      if (targetSt) targetSt.AppAccess = appAccess;
+      saveAppDataSnapshot(currentUser.id, appData);
+
       showNotice(resp.message, "success");
-      loadDataFromBackend(false);
+      renderAuthorityTable();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -2643,8 +2874,11 @@ async function adminSaveUserPin(targetStudentId) {
     });
     const resp = await res.json();
     if (resp.success) {
+      const targetSt = (appData.students || []).find(s => String(s.ID).trim() === String(targetStudentId).trim());
+      if (targetSt) targetSt.PIN = newPin;
+      saveAppDataSnapshot(currentUser.id, appData);
+
       showNotice(resp.message, "success");
-      loadDataFromBackend(false);
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -3086,9 +3320,15 @@ async function deleteCurrentStudent() {
     });
     const resp = await res.json();
     if (resp.success) {
+      appData.students = (appData.students || []).filter(s => String(s.ID).trim() !== String(studentId).trim());
+      appData.uniforms = (appData.uniforms || []).filter(u => String(u.ID).trim() !== String(studentId).trim());
+      saveAppDataSnapshot(currentUser.id, appData);
+
       showNotice(resp.message, "success");
       closeEditModal();
-      loadDataFromBackend(false);
+      renderDirectoryTable();
+      renderAttendanceList();
+      renderUniformTable();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -3191,7 +3431,8 @@ function applyCustomAnalyticsDateRange() {
     const btn = document.getElementById(`btn-time-${t}`);
     if (btn) btn.className = "px-3.5 py-1.5 rounded-lg text-stone-600 hover:text-stone-900 transition";
   });
-  renderAnalyticsDashboard();
+  const fromStr = document.getElementById('analyticsFromDate')?.value || getTodayIsoIST();
+  ensureArchiveLogsIfNeeded(fromStr).then(() => renderAnalyticsDashboard());
 }
 
 function renderAnalyticsDashboard() {
@@ -3366,7 +3607,7 @@ function renderIndividualRegularityTable(fromStrParam, toStrParam) {
   });
 }
 
-function downloadBaithakCsvReport() {
+async function downloadBaithakCsvReport() {
   const selectedShakha = document.getElementById('regularityShakhaFilter').value || currentUser.shakha;
   const fromStr = document.getElementById('analyticsFromDate')?.value || getPastIsoDate(30);
   const toStr = document.getElementById('analyticsToDate')?.value || getTodayIsoIST();
@@ -3379,6 +3620,10 @@ function downloadBaithakCsvReport() {
 
   const totalSessions = new Set(logs.map(l => normalizeClientDate(l.Date))).size;
   const shakhaStudents = appData.students.filter(s => String(s.Shakha || "").trim() === selectedShakha.trim());
+
+  try {
+    await ensureSheetJsLoaded();
+  } catch (e) {}
 
   if (typeof XLSX !== "undefined") {
     const summaryRows = shakhaStudents.map((st, idx) => {
@@ -3437,6 +3682,7 @@ function downloadBaithakCsvReport() {
 }
 
 function renderAnalyticsCharts(stats, fromStr, toStr) {
+  if (typeof Chart === "undefined") return;
   const shakhaNames = Object.keys(stats);
   const presentData = shakhaNames.map(s => stats[s].averageDaily);
   const enrolledData = shakhaNames.map(s => stats[s].enrolled);
@@ -3510,9 +3756,14 @@ function renderAnalyticsCharts(stats, fromStr, toStr) {
 }
 
 // ==========================================
-// 11. JODHPUR NAGAR SHAKHA MAP (LEAFLET.JS)
+// 11. JODHPUR NAGAR SHAKHA MAP (LEAFLET.JS ON-DEMAND)
 // ==========================================
-function initOrRenderShakhaMap() {
+async function initOrRenderShakhaMap() {
+  try {
+    await ensureLeafletLoaded();
+  } catch (e) {
+    return;
+  }
   if (typeof L === "undefined") return;
 
   const mapContainer = document.getElementById('jodhpurNagarMap');
@@ -3646,7 +3897,11 @@ function focusShakhaOnMap(lat, lng) {
   document.getElementById('jodhpurNagarMap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-function openPinPickerModal(shakhaEsc) {
+async function openPinPickerModal(shakhaEsc) {
+  try {
+    await ensureLeafletLoaded();
+  } catch (e) {}
+
   const sName = unescape(shakhaEsc);
   const course = (appData.courses || []).find(c => String(c.Shakha || "").trim() === sName);
   const existingLat = course && !isNaN(parseFloat(course.Latitude)) ? parseFloat(course.Latitude) : JODHPUR_NAGAR_CENTER[0];
@@ -3752,9 +4007,18 @@ async function submitShakhaPinLocation() {
     });
     const resp = await res.json();
     if (resp.success) {
+      const targetCourse = (appData.courses || []).find(c => String(c.Shakha || "").trim().toLowerCase() === shakha.toLowerCase());
+      if (targetCourse) {
+        targetCourse.Latitude = latitude;
+        targetCourse.Longitude = longitude;
+        targetCourse.MapLink = mapLink;
+        if (description) targetCourse.Description = description;
+      }
+      saveAppDataSnapshot(currentUser.id, appData);
+
       showNotice(resp.message, "success");
       closePinPickerModal();
-      loadDataFromBackend(false);
+      initOrRenderShakhaMap();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -3764,7 +4028,7 @@ async function submitShakhaPinLocation() {
 }
 
 // ==========================================
-// 12. SAMAY SARINI, ROUTINE & UNIFORM
+// 12. SAMAY SARINI, ROUTINE & UNIFORM (OPTIMISTIC STATE)
 // ==========================================
 function renderSamaySarini() {
   const admin = isNagarAdmin();
@@ -3844,9 +4108,20 @@ async function submitSamayEdit() {
     });
     const resp = await res.json();
     if (resp.success) {
+      const existing = (appData.samaySarini || []).find(
+        s => String(s.Shakha || "").trim().toLowerCase() === shakha.trim().toLowerCase() && String(s.Day || "").trim() === day.trim()
+      );
+      if (existing) {
+        existing.Karyakram = karyakram;
+        existing.Karyakarta = karyakarta;
+      } else {
+        appData.samaySarini.push({ Shakha: shakha, Day: day, Karyakram: karyakram, Karyakarta: karyakarta });
+      }
+      saveAppDataSnapshot(currentUser.id, appData);
+
       showNotice(resp.message, "success");
       closeSamayEditModal();
-      loadDataFromBackend(false);
+      renderSamaySarini();
     } else {
       showNotice("त्रुटि: " + resp.error, "error");
     }
@@ -3957,8 +4232,25 @@ async function saveStudentUniform(studentId, shakha) {
     });
     const resp = await res.json();
     if (resp.success) {
+      const updated = resp.updatedUniform || {
+        ID: studentId,
+        Shakha: shakha,
+        Topi: uniformData.topi,
+        Belt: uniformData.belt,
+        Shoes: uniformData.shoes,
+        Sox: uniformData.sox,
+        Shirt: uniformData.shirt,
+        Pant: uniformData.pant,
+        Dand: uniformData.dand,
+        Status: Boolean(uniformData.topi && uniformData.belt && uniformData.shoes && uniformData.sox && uniformData.shirt && uniformData.pant && uniformData.dand)
+      };
+      const idx = (appData.uniforms || []).findIndex(u => String(u.ID).trim() === String(studentId).trim());
+      if (idx >= 0) appData.uniforms[idx] = updated;
+      else appData.uniforms.push(updated);
+      saveAppDataSnapshot(currentUser.id, appData);
+
       showNotice("गणवेश स्थिति अद्यतित हुई!", "success");
-      loadDataFromBackend(false);
+      renderUniformTable();
     }
   } catch (err) {
     showNotice("त्रुटि: " + err.message, "error");
