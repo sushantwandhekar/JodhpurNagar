@@ -1,7 +1,7 @@
 // =========================================================================
 // CONFIGURATION: Deployed Google Apps Script Web App URL
 // =========================================================================
-const API_URL = "https://script.google.com/macros/s/AKfycbzJEFGCcU2YmFScc2wJED2wXDX0QzgCRSOMQQeyapblpgkax3jkb5Kor00J4ZVbwu0LRA/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbxJu_xUBMiy4gdvlDPKPkKx6WMXo8Kzv3zD4Ze1B-Wjjtq0Bdu7bSKY4UMnwIox5GcU/exec";
 
 const OFFLINE_QUEUE_KEY = "rss_jodhpur_offline_attendance_v1";
 const APPDATA_CACHE_PREFIX = "rss_jodhpur_appdata_v3_";
