@@ -1,10 +1,10 @@
 // =========================================================================
-// CONFIGURATION: Deployed Google Apps Script Web App URL (Phase 2 Optimized)
+// CONFIGURATION: Deployed Google Apps Script Web App URL
 // =========================================================================
 const API_URL = "https://script.google.com/macros/s/AKfycbzJEFGCcU2YmFScc2wJED2wXDX0QzgCRSOMQQeyapblpgkax3jkb5Kor00J4ZVbwu0LRA/exec";
 
 const OFFLINE_QUEUE_KEY = "rss_jodhpur_offline_attendance_v1";
-const APPDATA_CACHE_PREFIX = "rss_jodhpur_appdata_v2_";
+const APPDATA_CACHE_PREFIX = "rss_jodhpur_appdata_v3_";
 const INACTIVITY_LIMIT_MS = 10 * 60 * 1000; // 10 minutes continuous inactivity/background limit
 const ADMIN_ROLE_IDS = [3, 4, 17];
 const BAITHAK_EXCLUDED_ROLES = [0, 5, 6, 7];
@@ -97,9 +97,7 @@ function saveAppDataSnapshot(userId, dataObj) {
   if (!userId || !dataObj) return;
   try {
     localStorage.setItem(getAppDataCacheKey(userId), JSON.stringify(dataObj));
-  } catch (e) {
-    // Ignore storage quota errors
-  }
+  } catch (e) {}
 }
 
 function loadAppDataSnapshot(userId) {
@@ -136,7 +134,6 @@ function normalizeAppDataPayload(data) {
   return normalized;
 }
 
-// On-Demand Dynamic Loaders for SheetJS and Leaflet (used when deferred in index.html)
 function ensureSheetJsLoaded() {
   if (typeof XLSX !== "undefined") return Promise.resolve();
   return new Promise((resolve, reject) => {
@@ -438,13 +435,11 @@ function enterAuthenticatedApp(skipNetworkFetch = false) {
   updateOfflineStatusBar();
   startActiveSessionTimers();
 
-  // Instant Stale-While-Revalidate render from localStorage snapshot
   const cachedData = loadAppDataSnapshot(currentUser.id);
   if (cachedData && cachedData.success) {
     appData = normalizeAppDataPayload(cachedData);
     setupUI();
     if (!skipNetworkFetch) {
-      // Silently revalidate in background without blocking the UI
       loadDataFromBackend(false);
     }
   } else if (!skipNetworkFetch) {
@@ -480,7 +475,6 @@ async function handleLoginSubmit() {
       sessionStorage.setItem("rss_jodhpur_user", JSON.stringify(currentUser));
       sessionStorage.setItem("rss_jodhpur_last_active", String(Date.now()));
 
-      // Single-Call Login: consume bundled initialData directly if returned by Phase 1 Code.gs
       if (resp.initialData && resp.initialData.success) {
         appData = normalizeAppDataPayload(resp.initialData);
         saveAppDataSnapshot(currentUser.id, appData);
@@ -636,11 +630,22 @@ function applyRolePermissionsUI() {
 
   document.getElementById('currentUserRole').textContent = `${badgeLabel} • ${currentUser.shakha || "नगर"}`;
 
-  const shakhaOnlyTabs = ['attendance', 'analytics', 'directory', 'samay', 'routine', 'uniform'];
+  // Shakha-level operational tabs (only for Shakha Sub-Admins 1, 2, Delegated, or Admins 3, 4, 17)
+  const shakhaOnlyTabs = ['attendance', 'analytics', 'samay', 'routine', 'uniform'];
   shakhaOnlyTabs.forEach(t => {
     const el = document.getElementById(`tab-${t}`);
     if (el) el.classList.toggle('hidden', !subAdmin);
   });
+
+  // Directory tab: visible for Shakha Sub-Admins, Pravas-enabled authorities (read-only across all Shakhas), and Admins
+  const dirTab = document.getElementById('tab-directory');
+  if (dirTab) dirTab.classList.toggle('hidden', !(subAdmin || pravasUser || admin));
+
+  // Directory write controls (Enroll New & Gatnayak 3+ day absentee tracker): only for Shakha Sub-Admins & Admins
+  const enrollBtn = document.querySelector('#section-directory button[onclick="openEnrollNewModal()"]');
+  if (enrollBtn) enrollBtn.classList.toggle('hidden', !subAdmin);
+  const samparkBtn = document.getElementById('dirSubBtn-sampark');
+  if (samparkBtn) samparkBtn.classList.toggle('hidden', !subAdmin);
 
   const pravasTab = document.getElementById('tab-pravas');
   if (pravasTab) pravasTab.classList.toggle('hidden', !(pravasUser || admin));
@@ -656,9 +661,19 @@ function applyRolePermissionsUI() {
   const btnCreateEv = document.getElementById('btnCreateEventFlyer');
   if (btnCreateEv) btnCreateEv.classList.toggle('hidden', !subAdmin);
 
-  document.getElementById('directoryScopeDesc').textContent = admin
-    ? "प्रशासक दृश्य: आप जोधपुर नगर की सभी शाखाओं के स्वयंसेवकों को देख, जोड़, संपादित या हटा सकते हैं।"
-    : `उप-प्रशासक दृश्य: आप केवल "${currentUser.shakha}" शाखा के स्वयंसेवकों को देख व संपादित कर सकते हैं।`;
+  if (admin) {
+    document.getElementById('directoryScopeDesc').textContent =
+      "प्रशासक दृश्य: आप जोधपुर नगर की सभी शाखाओं के स्वयंसेवकों को देख, जोड़, संपादित या हटा सकते हैं।";
+  } else if (pravasUser && !subAdmin) {
+    document.getElementById('directoryScopeDesc').textContent =
+      "प्रवासी दायित्वधारी दृश्य (केवल अवलोकन): आप जोधपुर नगर की सभी शाखाओं के स्वयंसेवकों एवं शाखा-स्तरीय दायित्व का विवरण देख सकते हैं।";
+  } else if (pravasUser && subAdmin) {
+    document.getElementById('directoryScopeDesc').textContent =
+      `प्रवासी एवं शाखा उप-प्रशासक दृश्य: आप सभी शाखाओं के स्वयंसेवकों को देख सकते हैं तथा केवल "${currentUser.shakha}" शाखा में संपादन कर सकते हैं।`;
+  } else {
+    document.getElementById('directoryScopeDesc').textContent =
+      `उप-प्रशासक दृश्य: आप केवल "${currentUser.shakha}" शाखा के स्वयंसेवकों को देख व संपादित कर सकते हैं।`;
+  }
 
   if (!initialTabRouted) {
     initialTabRouted = true;
@@ -821,11 +836,13 @@ function setupUI() {
   populateDropdowns();
   if (isShakhaSubAdminUser()) {
     renderAttendanceList();
-    renderDirectoryTable();
     renderGatnayakSampark();
     renderSamaySarini();
     renderUniformTable();
     renderAnalyticsDashboard();
+  }
+  if (isShakhaSubAdminUser() || isPravasEligibleUser() || isNagarAdmin()) {
+    renderDirectoryTable();
   }
   if (isPravasEligibleUser() || isNagarAdmin()) {
     renderPravasModule();
@@ -856,6 +873,7 @@ function formatPrashikshanLabel(val) {
 
 function populateDropdowns() {
   const admin = isNagarAdmin();
+  const canViewAllDir = admin || isPravasEligibleUser();
   const visibleCourses = admin
     ? appData.courses
     : appData.courses.filter(c => String(c.Shakha).trim() === currentUser.shakha.trim());
@@ -894,23 +912,42 @@ function populateDropdowns() {
     if (prevPravas) pravasShakhaEl.value = prevPravas;
   }
 
-  ['dirShakhaFilter', 'authShakhaFilter'].forEach(id => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    const prev = el.value;
-    el.innerHTML = admin ? '<option value="ALL">समस्त जोधपुर नगर</option>' : '';
+  // Directory Shakha Filter: includes ALL Shakhas for Admins AND Pravas-enabled authorities
+  const dirEl = document.getElementById('dirShakhaFilter');
+  if (dirEl) {
+    const dirCourses = canViewAllDir ? appData.courses : visibleCourses;
+    const prev = dirEl.value;
+    dirEl.innerHTML = canViewAllDir ? '<option value="ALL">समस्त जोधपुर नगर</option>' : '';
+    dirCourses.forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = String(c.Shakha).trim();
+      opt.textContent = String(c.Shakha).trim();
+      dirEl.appendChild(opt);
+    });
+    if (!canViewAllDir && currentUser.shakha) {
+      dirEl.value = currentUser.shakha.trim();
+    } else if (prev && (prev === "ALL" || dirCourses.some(c => String(c.Shakha).trim() === prev))) {
+      dirEl.value = prev;
+    }
+  }
+
+  // Authority & PIN Management Shakha Filter (Admins 3, 4, 17 only)
+  const authEl = document.getElementById('authShakhaFilter');
+  if (authEl) {
+    const prev = authEl.value;
+    authEl.innerHTML = admin ? '<option value="ALL">समस्त जोधपुर नगर</option>' : '';
     visibleCourses.forEach(c => {
       const opt = document.createElement('option');
       opt.value = String(c.Shakha).trim();
       opt.textContent = String(c.Shakha).trim();
-      el.appendChild(opt);
+      authEl.appendChild(opt);
     });
     if (!admin && currentUser.shakha) {
-      el.value = currentUser.shakha.trim();
+      authEl.value = currentUser.shakha.trim();
     } else if (prev) {
-      el.value = prev;
+      authEl.value = prev;
     }
-  });
+  }
 
   const evFilter = document.getElementById('eventShakhaFilter');
   if (evFilter) {
@@ -1303,7 +1340,6 @@ async function submitPravasEntry() {
     });
     const resp = await res.json();
     if (resp.success) {
-      // Optimistic in-memory update without full sheet reload
       if (resp.savedEntry) {
         const idx = (appData.pravasLogs || []).findIndex(
           p => String(p.PravasID).trim() === String(resp.savedEntry.PravasID).trim()
@@ -1618,7 +1654,6 @@ async function submitAttendance() {
     });
     const resp = await res.json();
     if (resp.success) {
-      // Optimistic in-memory update for (shakha, targetDate)
       appData.attendanceLogs = (appData.attendanceLogs || []).filter(
         a => !(String(a.Shakha || "").trim().toLowerCase() === shakha.trim().toLowerCase() && normalizeClientDate(a.Date) === targetDate)
       );
@@ -3043,7 +3078,7 @@ async function removeShakha(shakhaNameEsc) {
 }
 
 // ==========================================
-// 9. DIRECTORY & GATNAYAK 3+ DAYS ABSENTEE SAMPARK TRACKER
+// 9. DIRECTORY (ALL SHAKHAS FOR PRAVAS AUTHORITIES) & GATNAYAK SAMPARK
 // ==========================================
 function switchDirectorySubView(viewName) {
   const isAll = viewName === 'all';
@@ -3061,15 +3096,18 @@ function switchDirectorySubView(viewName) {
 
 function renderDirectoryTable() {
   const admin = isNagarAdmin();
+  const subAdmin = isShakhaSubAdminUser();
+  const canViewAllShakhas = admin || isPravasEligibleUser();
+
   let shakhaFilter = document.getElementById('dirShakhaFilter').value;
-  if (!admin) shakhaFilter = currentUser.shakha;
+  if (!canViewAllShakhas) shakhaFilter = currentUser.shakha;
 
   const search = (document.getElementById('dirSearchInput').value || "").trim().toLowerCase();
   const tbody = document.getElementById('directoryTbody');
   tbody.innerHTML = "";
 
   let list = appData.students;
-  if (shakhaFilter !== "ALL") {
+  if (shakhaFilter && shakhaFilter !== "ALL") {
     list = list.filter(s => String(s.Shakha || "").trim() === shakhaFilter.trim());
   }
 
@@ -3080,7 +3118,8 @@ function renderDirectoryTable() {
       const sn = (s.SecondaryName || "").toLowerCase();
       const ph = String(s.Phone || "");
       const pr = String(s.Prashikshan || "").toLowerCase();
-      return fn.includes(search) || ln.includes(search) || sn.includes(search) || ph.includes(search) || pr.includes(search);
+      const roleStr = getRoleName(s.Responcibility).toLowerCase();
+      return fn.includes(search) || ln.includes(search) || sn.includes(search) || ph.includes(search) || pr.includes(search) || roleStr.includes(search);
     });
   }
 
@@ -3088,6 +3127,7 @@ function renderDirectoryTable() {
     const gatObj = appData.students.find(g => String(g.ID) === String(st.Gatnayak));
     const gatName = gatObj ? (gatObj.SecondaryName || gatObj['First Name']) : "-";
     const prashikshanLabel = formatPrashikshanLabel(st.Prashikshan);
+    const canEditRow = admin || (subAdmin && String(st.Shakha || "").trim() === String(currentUser.shakha || "").trim());
 
     const tr = document.createElement('tr');
     tr.className = "hover:bg-orange-50/40";
@@ -3095,7 +3135,7 @@ function renderDirectoryTable() {
       <td class="p-2.5 text-center text-stone-500 font-bold">${st.ID}</td>
       <td class="p-2.5 font-bold text-stone-800">${st['First Name']} ${st['Last Name'] || ""}</td>
       <td class="p-2.5"><span class="bg-orange-100 text-saffron-800 font-semibold px-2 py-0.5 rounded text-xs">${st.Shakha}</span></td>
-      <td class="p-2.5 text-xs text-stone-700">${getRoleName(st.Responcibility)}</td>
+      <td class="p-2.5 text-xs text-stone-700 font-semibold">${getRoleName(st.Responcibility)}</td>
       <td class="p-2.5 text-xs">
         ${st.Prashikshan
           ? `<span class="bg-amber-100 text-amber-900 font-semibold px-2 py-0.5 rounded">${prashikshanLabel}</span>`
@@ -3104,10 +3144,12 @@ function renderDirectoryTable() {
       <td class="p-2.5 text-xs text-stone-600">${gatName}</td>
       <td class="p-2.5 font-mono text-xs text-stone-600">${st.Phone || "-"}</td>
       <td class="p-2.5 text-center">
-        <button onclick="openEditModal(${st.ID})" class="px-2.5 py-1 rounded text-xs font-bold bg-saffron-100 text-saffron-800 hover:bg-saffron-200 transition flex items-center justify-center gap-1 mx-auto">
-          <i class="fa-solid fa-pen-to-square"></i>
-          <span>संपादित करें</span>
-        </button>
+        ${canEditRow ? `
+          <button onclick="openEditModal(${st.ID})" class="px-2.5 py-1 rounded text-xs font-bold bg-saffron-100 text-saffron-800 hover:bg-saffron-200 transition flex items-center justify-center gap-1 mx-auto">
+            <i class="fa-solid fa-pen-to-square"></i>
+            <span>संपादित करें</span>
+          </button>
+        ` : '<span class="text-[11px] text-stone-400 font-semibold">केवल दर्शन</span>'}
       </td>
     `;
     tbody.appendChild(tr);
@@ -3222,10 +3264,17 @@ function renderGatnayakSampark() {
 }
 
 function openEditModal(studentId) {
+  const admin = isNagarAdmin();
+  const subAdmin = isShakhaSubAdminUser();
+  if (!subAdmin) return;
+
   const student = appData.students.find(s => parseInt(s.ID, 10) === parseInt(studentId, 10));
   if (!student) return;
 
-  const admin = isNagarAdmin();
+  if (!admin && String(student.Shakha || "").trim() !== String(currentUser.shakha || "").trim()) {
+    alert("आप केवल अपनी ही शाखा के स्वयंसेवक का विवरण संपादित कर सकते हैं।");
+    return;
+  }
 
   document.getElementById('editStudentId').value = student.ID;
   document.getElementById('editFirstName').value = student['First Name'] || "";
@@ -3339,6 +3388,7 @@ async function deleteCurrentStudent() {
 
 function openEnrollNewModal() {
   const admin = isNagarAdmin();
+  if (!isShakhaSubAdminUser()) return;
   document.getElementById('addStudentForm').reset();
   if (!admin && currentUser.shakha) {
     document.getElementById('addShakha').value = currentUser.shakha;
@@ -4289,7 +4339,7 @@ function switchTab(tabId) {
   if (tabId === 'map') initOrRenderShakhaMap();
   if (tabId === 'directory') {
     renderDirectoryTable();
-    renderGatnayakSampark();
+    if (isShakhaSubAdminUser()) renderGatnayakSampark();
   }
   if (tabId === 'samay') renderSamaySarini();
   if (tabId === 'authorities') {
