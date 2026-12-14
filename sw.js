@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rss-jodhpur-nagar-v6';
+const CACHE_NAME = 'rss-jodhpur-nagar-v7';
 const CDN_CACHE_NAME = 'rss-jodhpur-cdn-v1';
 
 const ASSETS_TO_CACHE = [
@@ -43,12 +43,10 @@ self.addEventListener('fetch', (event) => {
 
   const reqUrl = event.request.url;
 
-  // Always go straight to network for Google Apps Script API and OpenStreetMap map tiles
   if (reqUrl.includes('script.google.com') || reqUrl.includes('tile.openstreetmap.org')) {
     return;
   }
 
-  // Cache-first / Stale-While-Revalidate for versioned static CDN libraries & fonts
   let isStaticCdn = false;
   try {
     const parsed = new URL(reqUrl);
@@ -75,7 +73,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with offline cache fallback for local app shell files
   event.respondWith(
     fetch(event.request)
       .then((response) => {
